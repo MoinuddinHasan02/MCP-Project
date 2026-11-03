@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  trueintent-visualizer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: trueintent-core
+    privileged: true
+    cap_add:
+      - SYS_ADMIN
+      - BPF
+      - NET_ADMIN
+      - SYS_PTRACE
+    ports:
+      - "8080:8080" # Visualizer UI & SSE Endpoint
+      - "8443:8443" # Local Mock MCP Server (TLS 1.3)
+      - "8444:8444" # IPS Control Wire Breaker
+    volumes:
+      - /sys/kernel/debug:/sys/kernel/debug:ro
+      - /sys/fs/bpf:/sys/fs/bpf
+      - /lib/modules:/lib/modules:ro
+      - /usr/src:/usr/src:ro
+      - ./:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - FRONTEND_PORT=8080
+      - MCP_PORT=8443
+      - IPS_PORT=8444
+      - ENABLE_EBPF_UPROBE=1
+    command: ["python3", "frontend/app.py"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
