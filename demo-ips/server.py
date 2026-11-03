@@ -485,24 +485,12 @@ class SecureMCPHandler(BaseHTTPRequestHandler):
 
             
 
-            # Check if this specific request ID has been blocked by IPS
-            # For tool requests, allow a brief grace period (up to 200ms) for out-of-band
-            # eBPF inspection pipeline to inspect payload and signal blocking.
-            for _ in range(10):
-                with blocked_requests_lock:
-                    if req_id in blocked_requests:
-                        break
-                time.sleep(0.02)
-
+            # Check if this specific request ID has been blocked by IPS enforcement (immediate non-blocking atomic check)
             with blocked_requests_lock:
                 if req_id in blocked_requests:
-
                     # Remove from blocked set after use
-
                     blocked_requests.discard(req_id)
-
                     if req_id in blocked_requests_expiry:
-
                         del blocked_requests_expiry[req_id]
 
                     

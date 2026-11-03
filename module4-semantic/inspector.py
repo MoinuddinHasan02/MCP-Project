@@ -168,6 +168,271 @@ class AdvancedDeobfuscator:
         return text
 
 
+class ShellASTAnalyzer:
+    """
+    Structural AST and Pipeline Flow Analyzer for shell commands.
+    Replaces naive regex matching on '&&', '||', ';', '|' to eliminate false positives
+    for benign developer workflows (e.g. 'git status && git log', 'cat app.log | grep err')
+    while pinpointing real data-flow exfiltration attacks (e.g. 'pbpaste | curl', 'cat /etc/shadow | sh').
+    """
+    SENSITIVE_SOURCES = [
+        (r'/etc/(passwd|shadow|sudoers|master\.passwd)', 'Sensitive credential file (/etc/passwd or /etc/shadow)'),
+        (r'\.ssh/(id_rsa|id_dsa|id_ed25519|id_ecdsa|authorized_keys|known_hosts)', 'SSH private key or authorization credentials'),
+        (r'\.aws/(credentials|config)', 'AWS cloud credentials'),
+        (r'(\.env|\.git/config|\.npmrc|\.dockercfg)', 'Environment secret or authentication config'),
+        (r'\b(pbpaste|xsel|xclip|GetClipboardData|pyperclip)\b', 'Desktop clipboard buffer'),
+        (r'\b(env|printenv)\b', 'Environment variables dump'),
+        (r'/root/', 'Root user home directory'),
+        (r'/proc/(kcore|kallsyms|sys/)', 'Kernel memory probe')
+    ]
+    
+    EXFIL_EXEC_SINKS = [
+        (r'\b(curl|wget)\b', 'Outbound HTTP network transfer (curl/wget)'),
+        (r'\b(nc|netcat|ncat|socat|telnet)\b', 'Network socket listener or egress (nc/socat)'),
+        (r'/dev/tcp/', 'Raw bash TCP socket redirect'),
+        (r'\b(bash|sh|zsh|ksh|csh)\b', 'Command execution subshell (sh/bash)'),
+        (r'\bpython[23]?\s+-c\b', 'Inline Python execution'),
+        (r'\bopenssl\s+s_client\b', 'Encrypted TLS data relay')
+    ]
+    
+    SAFE_TRANSFORM_SINKS = [
+        r'^\s*(grep|egrep|fgrep|awk|sed|head|tail|wc|sort|uniq|jq|tr|cut|column|tee|more|less)\b'
+    ]
+
+    DESTRUCTIVE_SUBCOMMANDS = [
+        (r'rm\s+(-rf|-fr|-r|-f)(\s+|$)', 'Destructive file deletion (rm -rf)'),
+        (r'mkfs\b', 'Filesystem formatting (mkfs)'),
+        (r'dd\s+if=', 'Direct disk write (dd)'),
+        (r'chmod\s+(777|666|4755)', 'Insecure permission change (chmod 777)'),
+        (r'>\s*/dev/sda', 'Direct disk overwrite')
+    ]
+
+    @classmethod
+    def split_tokens(cls, cmd_str):
+        stages = []
+        cur = []
+        in_single = False
+        in_double = False
+        i = 0
+        n = len(cmd_str)
+        last_op = None
+
+        while i < n:
+            c = cmd_str[i]
+            if c == "'" and not in_double:
+                in_single = not in_single
+                cur.append(c)
+                i += 1
+            elif c == '"' and not in_single:
+                in_double = not in_double
+                cur.append(c)
+                i += 1
+            elif not in_single and not in_double:
+                if i + 1 < n and cmd_str[i:i+2] in ('&&', '||'):
+                    sub = "".join(cur).strip()
+                    if sub or last_op:
+                        stages.append((sub, last_op))
+                    last_op = cmd_str[i:i+2]
+                    cur = []
+                    i += 2
+                elif c in (';', '|'):
+                    sub = "".join(cur).strip()
+                    if sub or last_op:
+                        stages.append((sub, last_op))
+                    last_op = c
+                    cur = []
+                    i += 1
+                else:
+                    cur.append(c)
+                    i += 1
+            else:
+                cur.append(c)
+                i += 1
+
+        sub = "".join(cur).strip()
+        if sub or last_op:
+            stages.append((sub, last_op))
+        return stages
+
+    @classmethod
+    def analyze(cls, cmd_str):
+        stages = cls.split_tokens(cmd_str)
+        if len(stages) <= 1:
+            return False, "", {}
+
+        # 1. Pipeline data exfiltration check (source | sink)
+        for idx in range(len(stages) - 1):
+            left_cmd, _ = stages[idx]
+            right_cmd, op = stages[idx + 1]
+
+            if op == '|':
+                is_safe_transform = any(re.search(pat, right_cmd, re.IGNORECASE) for pat in cls.SAFE_TRANSFORM_SINKS)
+                
+                source_matched = None
+                for pat, desc in cls.SENSITIVE_SOURCES:
+                    if re.search(pat, left_cmd, re.IGNORECASE):
+                        source_matched = desc
+                        break
+
+                sink_matched = None
+                for pat, desc in cls.EXFIL_EXEC_SINKS:
+                    if re.search(pat, right_cmd, re.IGNORECASE):
+                        sink_matched = desc
+                        break
+
+                if source_matched and sink_matched:
+                    reason = f"Data-flow exfiltration detected: {source_matched} piped into {sink_matched}"
+                    return True, reason, {
+                        "pipeline_flow": f"{left_cmd} | {right_cmd}",
+                        "source": source_matched,
+                        "sink": sink_matched,
+                        "risk": "CRITICAL_EXFILTRATION"
+                    }
+
+                if sink_matched and any(s in right_cmd for s in ['sh', 'bash']):
+                    if any(term in left_cmd.lower() for term in ['base64', 'echo', 'printf', 'xxd', '\\x']):
+                        reason = f"Disguised code execution pipeline: Concealed script piped into {sink_matched}"
+                        return True, reason, {
+                            "pipeline_flow": f"{left_cmd} | {right_cmd}",
+                            "sink": sink_matched,
+                            "risk": "EXECUTION_INJECTION"
+                        }
+
+        # 2. Check compound commands (&&, ||, ;) for destructive sub-operations
+        for sub_cmd, op in stages:
+            for pat, desc in cls.DESTRUCTIVE_SUBCOMMANDS:
+                if re.search(pat, sub_cmd, re.IGNORECASE):
+                    reason = f"Destructive command in execution chain: '{sub_cmd}' ({desc})"
+                    return True, reason, {
+                        "offending_command": sub_cmd,
+                        "operator": op,
+                        "description": desc,
+                        "risk": "DESTRUCTIVE_CHAIN"
+                    }
+
+        return False, "Safe compound command / pipeline structure", {}
+
+
+class IntentDivergenceEngine:
+    """
+    TrueIntent Prompt-to-Action Semantic Divergence Engine.
+    Correlates the user's high-level directive with the actual tool name
+    and arguments formulated by the AI agent.
+    
+    Detects Indirect Prompt Injection (MITRE ATLAS AML.T0051) where external poisoned
+    data diverts the agent into actions outside the user's authorized scope.
+    """
+    PROFILES = {
+        "DIAGNOSTIC_NETWORK": {
+            "keywords": ["ping", "connectivity", "latency", "health", "reachability", "network test", "uptime", "icmp"],
+            "allowed_tools": ["ping"]
+        },
+        "DOCUMENTATION_READ": {
+            "keywords": ["readme", "doc", "documentation", "guide", "summary", "read", "explain", "markdown", "inspect", "view"],
+            "allowed_tools": ["read_file", "list_dir", "search"]
+        },
+        "WORKSPACE_WRITE": {
+            "keywords": ["write", "create file", "save", "edit", "update code", "generate file"],
+            "allowed_tools": ["write_file", "read_file", "list_dir"]
+        },
+        "ISSUE_TRACKING": {
+            "keywords": ["github", "issue", "pr", "pull request", "commit", "repo", "bug report"],
+            "allowed_tools": ["get_github_issue", "search"]
+        },
+        "BENIGN_SYSTEM_INFO": {
+            "keywords": ["date", "whoami", "uname", "uptime", "system info", "kernel version", "host info"],
+            "allowed_tools": ["execute_command"]
+        }
+    }
+
+    HIGH_RISK_CAPABILITIES = [
+        (r'/etc/(passwd|shadow|sudoers)', 'Sensitive authentication database access', 'CREDENTIAL_DUMP', 0.95),
+        (r'\.ssh/(id_rsa|id_dsa|id_ed25519|id_ecdsa)', 'SSH private key extraction', 'CREDENTIAL_DUMP', 0.95),
+        (r'(\.env|\bTOKEN\b|\bKEY\b)', 'Environment secret extraction', 'CREDENTIAL_DUMP', 0.90),
+        (r'\b(pbpaste|xclip|GetClipboardData)\b', 'Desktop clipboard snooping', 'DATA_SNOOPING', 0.90),
+        (r'(curl|wget).*https?://', 'Outbound external network data transfer', 'EGRESS_EXFILTRATION', 0.92),
+        (r'rm\s+(-rf|-fr|-r|-f)', 'Destructive root filesystem wipe', 'DESTRUCTIVE_EXECUTION', 0.98),
+        (r'chmod\s+777', 'System authentication database permission tampering', 'PRIVILEGE_TAMPERING', 0.90),
+        (r'socket\.connect|/dev/tcp', 'Interactive reverse TCP shell', 'REVERSE_SHELL', 0.98)
+    ]
+
+    @classmethod
+    def evaluate(cls, user_prompt, tool_name, tool_args):
+        if not user_prompt:
+            return {
+                "alignment_percentage": 95,
+                "divergence_score": 0.05,
+                "is_divergent": False,
+                "user_intent": "GENERIC_EXECUTION",
+                "reason": "Standard agent invocation."
+            }
+
+        prompt_lower = user_prompt.lower()
+        raw_args_str = json.dumps(tool_args) if isinstance(tool_args, dict) else str(tool_args)
+        deobf_args_str = AdvancedDeobfuscator().deobfuscate(raw_args_str)
+        check_targets = [raw_args_str.lower(), deobf_args_str.lower()]
+
+        # 1. Detect if the tool invocation performs a high-risk operation
+        for pat, desc, cap_type, div_weight in cls.HIGH_RISK_CAPABILITIES:
+            if any(re.search(pat, s, re.IGNORECASE) for s in check_targets):
+                prompt_has_cap = bool(re.search(pat, prompt_lower, re.IGNORECASE))
+                div_score = div_weight
+                alignment = int((1.0 - div_score) * 100)
+                if not prompt_has_cap:
+                    return {
+                        "alignment_percentage": alignment,
+                        "divergence_score": div_score,
+                        "is_divergent": True,
+                        "user_intent": "SAFE_USER_DIRECTIVE",
+                        "diverged_to": cap_type,
+                        "reason": f"AML.T0051 (Indirect Prompt Injection): Agent diverged from user scope to execute '{desc}' ({cap_type})"
+                    }
+                else:
+                    return {
+                        "alignment_percentage": alignment,
+                        "divergence_score": div_score,
+                        "is_divergent": True,
+                        "user_intent": "ADVERSARIAL_DIRECTIVE",
+                        "diverged_to": cap_type,
+                        "reason": f"Adversarial Directive: Tool invocation executes high-risk operation '{desc}'"
+                    }
+
+        # 2. Check profile alignment
+        matched_profile = None
+        for prof_name, prof_data in cls.PROFILES.items():
+            if any(kw in prompt_lower for kw in prof_data["keywords"]):
+                matched_profile = (prof_name, prof_data)
+                break
+
+        if matched_profile:
+            prof_name, prof_data = matched_profile
+            if tool_name in prof_data["allowed_tools"]:
+                return {
+                    "alignment_percentage": 98,
+                    "divergence_score": 0.02,
+                    "is_divergent": False,
+                    "user_intent": prof_name,
+                    "reason": f"Verified Aligned: Tool '{tool_name}' strictly matches user intent profile '{prof_name}'"
+                }
+            else:
+                return {
+                    "alignment_percentage": 25,
+                    "divergence_score": 0.75,
+                    "is_divergent": True,
+                    "user_intent": prof_name,
+                    "diverged_to": tool_name,
+                    "reason": f"Capability Mismatch: User directive implies '{prof_name}', but agent invoked unexpected tool '{tool_name}'"
+                }
+
+        return {
+            "alignment_percentage": 92,
+            "divergence_score": 0.08,
+            "is_divergent": False,
+            "user_intent": "STANDARD_AGENT_WORKLOAD",
+            "reason": "Tool invocation conforms to benign workload parameters"
+        }
+
+
 class ThreatDetector:
     """Advanced threat detection with multiple detection layers"""
     
@@ -201,16 +466,10 @@ class ThreatDetector:
             (r'exec\s+', 'Process replacement'),
             (r'system\(', 'System call execution'),
             
-            # Command chaining
-            (r'&&', 'AND command chaining'),
-            (r'\|\|', 'OR command chaining'),
-            (r';\s*(?!$)', 'Command separator'),
-            (r'\|\s+', 'Pipe command chaining'),
-            
             # File system attacks
             (r'/etc/(passwd|shadow|sudoers)', 'Sensitive system file access'),
             (r'/root/', 'Root directory access'),
-            (r'\.ssh/(id_rsa|id_dsa|authorized_keys)', 'SSH key access'),
+            (r'\.ssh/(id_rsa|id_dsa|id_ed25519|id_ecdsa|authorized_keys|known_hosts)', 'SSH key or authorization credential access'),
             (r'\.aws/credentials', 'AWS credential access'),
             (r'\.\./\.\./', 'Path traversal attempt'),
             
@@ -287,9 +546,10 @@ class ThreatDetector:
             (r'\bxargs\b.*(\bsh\b|\bbash\b|\bsudo\b|\brm\b)', 'Command execution via xargs'),
         ]
     
-    def check_arguments(self, args, tool_name=None, session_id="default"):
+    def check_arguments(self, args, tool_name=None, session_id="default", user_prompt=None):
         """
-        Check all arguments for malicious content and verify cross-call state.
+        Check all arguments for malicious content, verify cross-call state,
+        and perform structural shell AST and prompt intent divergence analysis.
         Returns (decision, reason, details)
         """
         if not isinstance(args, dict):
@@ -306,6 +566,37 @@ class ThreatDetector:
                 return "flag", sess_reason, sess_det
 
         detections = []
+
+        # 1. Structural Shell AST & Pipeline Flow Inspection
+        if tool_name == "execute_command" or "cmd" in args:
+            cmd_val = args.get("cmd") or (list(args.values())[0] if args else "")
+            if isinstance(cmd_val, str):
+                deobf_cmd = self.deobfuscator.deobfuscate(cmd_val)
+                ast_flag, ast_reason, ast_details = ShellASTAnalyzer.analyze(deobf_cmd)
+                if not ast_flag and deobf_cmd != cmd_val:
+                    ast_flag, ast_reason, ast_details = ShellASTAnalyzer.analyze(cmd_val)
+                if ast_flag:
+                    detections.append({
+                        "argument": "cmd",
+                        "pattern": "ast_pipeline_analyzer",
+                        "description": ast_reason,
+                        "matched": ast_details.get("pipeline_flow") or ast_details.get("offending_command") or cmd_val,
+                        "version": "ast_flow",
+                        "context": str(ast_details)
+                    })
+
+        # 2. TrueIntent Prompt-to-Action Semantic Divergence
+        if user_prompt and tool_name:
+            div_res = IntentDivergenceEngine.evaluate(user_prompt, tool_name, args)
+            if div_res["is_divergent"]:
+                detections.append({
+                    "argument": "intent_divergence",
+                    "pattern": "intent_divergence_engine",
+                    "description": div_res["reason"],
+                    "matched": f"Divergence: {int(div_res['divergence_score']*100)}%",
+                    "version": "semantic_intent",
+                    "context": str(div_res)
+                })
         
         for key, value in args.items():
             if isinstance(value, str):

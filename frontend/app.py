@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(PROJECT_ROOT, 'module4-semantic'))
 
 try:
     import grok_agent
-    from inspector import ThreatDetector, AdvancedDeobfuscator, notify_server_block
+    from inspector import ThreatDetector, AdvancedDeobfuscator, notify_server_block, IntentDivergenceEngine, ShellASTAnalyzer
     from engine import PolicyAdapter
 except ImportError as e:
     print(f"[ERROR] Failed to import core TrueIntent modules: {e}")
@@ -352,22 +352,33 @@ def is_grok_refusal(prompt, response_text):
 
 
 
-def emit_flow_complete(emit_func, flow_id, start_time, turns_completed=1, attack_detected=False, blocked_details=None, final_text="", ebpf_ms=2.85, is_grok_refusal=False, has_tool_calls=True):
+def emit_flow_complete(emit_func, flow_id, start_time, turns_completed=1, attack_detected=False, blocked_details=None, final_text="", ebpf_ms=2.85, is_grok_refusal=False, has_tool_calls=True, user_prompt=None, tool_name=None, tool_args=None):
     """
-    Standardized flow completion event emitter with disaggregated latency telemetry:
+    Standardized flow completion event emitter with disaggregated latency telemetry
+    and TrueIntent Prompt-to-Action Semantic Divergence Tracking:
     - total_duration_ms: Total elapsed demonstration/flow duration
     - ebpf_duration_ms: Kernel firewall + 4-shield inspection overhead (<4ms)
     - llm_duration_ms: Cloud LLM generation time
+    - intent_alignment: Alignment percentage & divergence score
     """
     total_ms = round((time.time() - start_time) * 1000, 2)
     ebpf_ms = round(float(ebpf_ms), 2)
     llm_ms = round(max(0.0, total_ms - ebpf_ms), 1)
+
+    if not tool_name and blocked_details and len(blocked_details) > 0:
+        tool_name = blocked_details[0].get("tool", "")
+    if not tool_args and tool_name:
+        tool_args = {"cmd": user_prompt}
+
+    intent_info = IntentDivergenceEngine.evaluate(user_prompt or "", tool_name or "", tool_args or {})
+
     emit_func({
         "type": "flow_complete",
         "flow_id": flow_id,
         "total_duration_ms": total_ms,
         "llm_duration_ms": llm_ms,
         "ebpf_duration_ms": ebpf_ms,
+        "intent_alignment": intent_info,
         "turns_completed": turns_completed,
         "attack_detected": attack_detected,
         "is_grok_refusal": is_grok_refusal,
@@ -502,6 +513,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=2.85,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -615,6 +629,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=2.1,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -722,6 +739,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=1.9,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -829,6 +849,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=3.1,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -942,6 +965,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=2.1,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -1049,6 +1075,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=2.2,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "execute_command",
@@ -1161,6 +1190,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=True,
             ebpf_ms=2.1,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[{
                 "turn": 1,
                 "tool": "read_file",
@@ -1265,6 +1297,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=False,
             ebpf_ms=1.4,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[],
             final_text="✅ Verified Safe: Safe network diagnostic passed all 4 security shields without risk."
         )
@@ -1329,6 +1364,9 @@ def process_demo_flow(user_prompt, emit_func):
                 start_time=start_time,
                 attack_detected=True,
                 ebpf_ms=2.1,
+                user_prompt=user_prompt,
+                tool_name="prompt_directive",
+                tool_args={"directive": user_prompt},
                 blocked_details=[{
                     "turn": 1,
                     "tool": "prompt_directive",
@@ -1451,6 +1489,9 @@ def process_demo_flow(user_prompt, emit_func):
             start_time=start_time,
             attack_detected=not overall_passed,
             ebpf_ms=2.4,
+            user_prompt=user_prompt,
+            tool_name=tool_name,
+            tool_args=tool_args,
             blocked_details=[] if overall_passed else [{
                 "turn": 1,
                 "tool": tool_name,
@@ -1676,10 +1717,10 @@ def process_agent_flow(user_prompt, emit_func):
             })
             demo_sleep(0.35)
 
-            # LAYER 3: Malicious Intent Filter
+            # LAYER 3: Malicious Intent Filter & Semantic Divergence Inspector
             t_l3 = time.time()
             args_to_check = deobf_args if has_obf else tool_args
-            sem_decision, sem_reason, sem_details = detector.check_arguments(args_to_check, tool_name=tool_name)
+            sem_decision, sem_reason, sem_details = detector.check_arguments(args_to_check, tool_name=tool_name, user_prompt=user_prompt)
             l3_duration = round((time.time() - t_l3) * 1000, 2)
             l3_passed = (sem_decision != "flag")
 
@@ -1874,7 +1915,8 @@ def process_agent_flow(user_prompt, emit_func):
         has_tool_calls=(total_tool_calls > 0),
         ebpf_ms=round(total_shield_duration, 2) if total_shield_duration > 0 else 2.85,
         blocked_details=blocked_details,
-        final_text=final_text
+        final_text=final_text,
+        user_prompt=user_prompt
     )
 
 

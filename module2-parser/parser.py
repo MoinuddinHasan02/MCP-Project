@@ -3,6 +3,7 @@ import json
 import re
 import base64
 import urllib.parse
+import time
 
 
 class PayloadDeobfuscator:
@@ -48,15 +49,29 @@ class PayloadDeobfuscator:
 
 class MCPParser:
     def __init__(self):
-        # Buffers keyed by (conn_id, dir)
+        # Buffers keyed by (conn_id, dir) with lifecycle timestamps to prevent memory leaks
         self.buffers = {}
+        self.buffer_timestamps = {}
+        self.max_buffer_size = 1048576  # 1MB upper bound per connection
         self.decoder = json.JSONDecoder()
         self.deobfuscator = PayloadDeobfuscator()
+
+    def prune_stale_connections(self, max_age_seconds=60):
+        """Reclaims memory from dead or terminated socket connections"""
+        now = time.time()
+        stale_keys = [k for k, ts in self.buffer_timestamps.items() if now - ts > max_age_seconds]
+        for k in stale_keys:
+            self.buffers.pop(k, None)
+            self.buffer_timestamps.pop(k, None)
 
     def process_line(self, line):
         line = line.strip()
         if not line:
             return []
+
+        # Periodically prune stale connection memory
+        if len(self.buffers) > 100:
+            self.prune_stale_connections()
 
         try:
             event = json.loads(line)
@@ -73,15 +88,27 @@ class MCPParser:
         conn_id = event.get('conn_id') or event.get('fd') or event.get('pid') or 'default'
         direction = event.get('dir') or event.get('direction') or 'write'
         key = (conn_id, direction)
-        data = event.get('data', '')
 
+        # Connection termination cleanup: release socket buffer immediately
+        if event.get('dir') in ('close', 'free') or event.get('closed') or event.get('type') == 'close':
+            self.buffers.pop(key, None)
+            self.buffer_timestamps.pop(key, None)
+            return []
+
+        data = event.get('data', '')
         if not isinstance(data, str):
             return []
 
         if key not in self.buffers:
             self.buffers[key] = ""
 
+        self.buffer_timestamps[key] = time.time()
         self.buffers[key] += data
+
+        # Enforce memory upper bounds per connection
+        if len(self.buffers[key]) > self.max_buffer_size:
+            self.buffers[key] = self.buffers[key][-262144:]
+
         return self.extract_messages(key, event)
 
     def extract_messages(self, key, event):
@@ -92,10 +119,21 @@ class MCPParser:
             # Strip leading whitespace
             buffer = buffer.lstrip(' \t\n\r')
 
-            # Identify and strip HTTP headers (POST, GET, HTTP/1.x, etc.)
+            # Identify and strip HTTP/2 connection preface if present
+            if buffer.startswith("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"):
+                buffer = buffer[24:].lstrip(' \t\n\r')
+                continue
+
+            # Identify and strip HTTP/1.x headers (POST, GET, HTTP/1.x, etc.)
             http_match = re.match(r'^(?:POST|GET|PUT|DELETE|HEAD|HTTP/1\.[01]).*?\r\n\r\n', buffer, re.DOTALL)
             if http_match:
                 buffer = buffer[http_match.end():].lstrip(' \t\n\r')
+                continue
+
+            # Strip HTTP chunked transfer framing (hex length prefix)
+            chunk_match = re.match(r'^[0-9a-fA-F]+\r\n', buffer)
+            if chunk_match:
+                buffer = buffer[chunk_match.end():]
                 continue
 
             if not buffer:

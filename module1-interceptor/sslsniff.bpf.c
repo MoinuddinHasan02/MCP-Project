@@ -138,7 +138,14 @@ static __always_inline int inspect_kernel_signature(const void *buf, __u32 len)
     if (meta) {
         __sync_fetch_and_add(&meta->hit_count, 1);
         bump(STAT_KERNEL_SIG_DROP);
-        return (meta->action == 1) ? -1 : 0;
+        /* Active In-Kernel Enforcement: Sever calling process via kernel signal if configured */
+        if (meta->action == 1) {
+            #ifdef BPF_SIGNAL_ENFORCEMENT
+            bpf_send_signal(9 /* SIGKILL */);
+            #endif
+            return -1;
+        }
+        return 0;
     }
 
     return 0;
