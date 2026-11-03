@@ -14,7 +14,7 @@
 
 enum dir_t { DIR_WRITE = 0, DIR_READ = 1, DIR_CLOSE = 2 };
 
-enum stat_idx { STAT_DROPPED, STAT_READ_FAIL, STAT_NEXT_CONN, STAT_MAX };
+enum stat_idx { STAT_DROPPED, STAT_READ_FAIL, STAT_NEXT_CONN, STAT_KERNEL_SIG_DROP, STAT_MAX };
 
 struct ssl_event {
 

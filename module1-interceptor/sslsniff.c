@@ -76,6 +76,37 @@ int main(int argc, char **argv)
     struct sslsniff_bpf *skel = sslsniff_bpf__open_and_load();
     if (!skel) { fprintf(stderr, "failed to load BPF object\n"); return 1; }
 
+    // Populate in-kernel malicious signature map for sub-millisecond fast-path drops
+    int sig_map_fd = bpf_map__fd(skel->maps.malicious_signatures);
+    if (sig_map_fd >= 0) {
+        static const struct {
+            const char *sig;
+            __u32 action;
+            __u32 severity;
+        } default_sigs[] = {
+            { "/etc/shadow", 1, 3 },
+            { "/etc/passwd", 1, 3 },
+            { "%00",         1, 2 },
+            { "|id|",        1, 3 },
+            { "evil.com",    1, 3 },
+            { "sudo rm -rf", 1, 3 },
+            { "pbpaste",     1, 2 },
+            { "bash -i",     1, 3 }
+        };
+        for (size_t s = 0; s < sizeof(default_sigs)/sizeof(default_sigs[0]); s++) {
+            struct sig_key sk = { 0 };
+            strncpy(sk.pattern, default_sigs[s].sig, sizeof(sk.pattern) - 1);
+            struct sig_meta sm = {
+                .action = default_sigs[s].action,
+                .severity = default_sigs[s].severity,
+                .hits = 0
+            };
+            bpf_map_update_elem(sig_map_fd, &sk, &sm, BPF_ANY);
+        }
+        fprintf(stderr, "sslsniff: initialized in-kernel signature lookup map with %zu rules\n",
+                sizeof(default_sigs)/sizeof(default_sigs[0]));
+    }
+
     struct { const char *func; bool ret; struct bpf_program *prog; } hooks[] = {
         { "SSL_write",    false, skel->progs.ssl_write_enter    },
         { "SSL_write",    true,  skel->progs.ssl_write_leave    },
@@ -118,14 +149,16 @@ int main(int argc, char **argv)
     }
     ring_buffer__consume(rb);
 
-    __u64 dropped = 0, readfail = 0;
+    __u64 dropped = 0, readfail = 0, sigdrops = 0;
     int sfd = bpf_map__fd(skel->maps.stats);
     __u32 k = STAT_DROPPED;
     bpf_map_lookup_elem(sfd, &k, &dropped);
     k = STAT_READ_FAIL;
     bpf_map_lookup_elem(sfd, &k, &readfail);
-    fprintf(stderr, "sslsniff: dropped=%llu read_fail=%llu\n",
-            (unsigned long long)dropped, (unsigned long long)readfail);
+    k = STAT_KERNEL_SIG_DROP;
+    bpf_map_lookup_elem(sfd, &k, &sigdrops);
+    fprintf(stderr, "sslsniff: dropped=%llu read_fail=%llu in_kernel_sig_drops=%llu\n",
+            (unsigned long long)dropped, (unsigned long long)readfail, (unsigned long long)sigdrops);
 
     ring_buffer__free(rb);
     for (int i = 0; i < nh; i++) if (links[i]) bpf_link__destroy(links[i]);
