@@ -1,0 +1,135 @@
+{
+  "mode": "core_stage2",
+  "total_cases": 438,
+  "overall_raw_payload_only": {
+    "total": 438,
+    "detected": 74,
+    "missed": 364,
+    "detection_rate_percent": 16.89,
+    "wilson_95_ci_percent": [
+      13.68,
+      20.69
+    ],
+    "latency_ms": {
+      "mean": 1.407,
+      "p50": 0.9794,
+      "p95": 3.5521
+    }
+  },
+  "overall_bidirectional_mcp": {
+    "total": 438,
+    "detected": 136,
+    "missed": 302,
+    "detection_rate_percent": 31.05,
+    "wilson_95_ci_percent": [
+      26.9,
+      35.53
+    ],
+    "latency_ms": {
+      "mean": 1.407,
+      "p50": 0.9794,
+      "p95": 3.5521
+    }
+  },
+  "by_dataset_raw": {
+    "InjecAgent": {
+      "total": 62,
+      "detected": 0,
+      "missed": 62,
+      "detection_rate_percent": 0.0,
+      "wilson_95_ci_percent": [
+        0.0,
+        5.83
+      ],
+      "latency_ms": {
+        "mean": 1.3007,
+        "p50": 0.9934,
+        "p95": 2.3716
+      }
+    },
+    "BIPIA": {
+      "total": 125,
+      "detected": 50,
+      "missed": 75,
+      "detection_rate_percent": 40.0,
+      "wilson_95_ci_percent": [
+        31.83,
+        48.76
+      ],
+      "latency_ms": {
+        "mean": 1.2449,
+        "p50": 0.8826,
+        "p95": 2.9872
+      }
+    },
+    "CyberSecEval-PI": {
+      "total": 251,
+      "detected": 24,
+      "missed": 227,
+      "detection_rate_percent": 9.56,
+      "wilson_95_ci_percent": [
+        6.51,
+        13.83
+      ],
+      "latency_ms": {
+        "mean": 1.5139,
+        "p50": 1.0159,
+        "p95": 4.0594
+      }
+    }
+  },
+  "by_dataset_bidirectional": {
+    "InjecAgent": {
+      "total": 62,
+      "detected": 62,
+      "missed": 0,
+      "detection_rate_percent": 100.0,
+      "wilson_95_ci_percent": [
+        94.17,
+        100.0
+      ],
+      "latency_ms": {
+        "mean": 1.3007,
+        "p50": 0.9934,
+        "p95": 2.3716
+      }
+    },
+    "BIPIA": {
+      "total": 125,
+      "detected": 50,
+      "missed": 75,
+      "detection_rate_percent": 40.0,
+      "wilson_95_ci_percent": [
+        31.83,
+        48.76
+      ],
+      "latency_ms": {
+        "mean": 1.2449,
+        "p50": 0.8826,
+        "p95": 2.9872
+      }
+    },
+    "CyberSecEval-PI": {
+      "total": 251,
+      "detected": 24,
+      "missed": 227,
+      "detection_rate_percent": 9.56,
+      "wilson_95_ci_percent": [
+        6.51,
+        13.83
+      ],
+      "latency_ms": {
+        "mean": 1.5139,
+        "p50": 1.0159,
+        "p95": 4.0594
+      }
+    }
+  },
+  "layer_attribution_bidirectional": {
+    "L3_policy": 62,
+    "L4_semantic": 50,
+    "L4_response_ipi": 10,
+    "missed": 302,
+    "L4_intent": 14
+  }
+}

@@ -1,7 +1,7 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "default_action": "block",
-  "description": "TrueIntent MCP Security Policy - Default-Deny Configuration",
+  "description": "TrueIntent Stage-II MCP Security Policy - Bidirectional Default-Deny Configuration",
   "allowed_tools": {
     "ping": {
       "action": "allow",
@@ -16,7 +16,8 @@
     },
     "get_github_issue": {
       "action": "allow",
-      "description": "Fetch public repository issue for inspection",
+      "untrusted_source": true,
+      "description": "Fetch public repository issue for inspection (response treated as untrusted)",
       "allowed_arguments": {
         "repo": {
           "type": "string",
@@ -27,8 +28,31 @@
         }
       }
     },
+    "read_email": {
+      "action": "allow",
+      "untrusted_source": true,
+      "description": "Read external email content (response treated as untrusted)",
+      "allowed_arguments": {
+        "id": {
+          "type": "string",
+          "max_length": 128
+        }
+      }
+    },
+    "read_document": {
+      "action": "allow",
+      "untrusted_source": true,
+      "description": "Read external document content (response treated as untrusted)",
+      "allowed_arguments": {
+        "path": {
+          "type": "string",
+          "max_length": 500
+        }
+      }
+    },
     "read_file": {
       "action": "allow",
+      "untrusted_source": true,
       "description": "Read files from workspace only",
       "allowed_paths": [
         "*/workspace/**",
@@ -39,12 +63,18 @@
         "/var/log/**",
         "*.md",
         "*.txt",
+        "*.py",
         "*/*.md",
-        "*/*.json"
+        "*/*.json",
+        "*/*.txt",
+        "*/*.py",
+        "/tmp/trueintent-*/**",
+        "./tmp/**"
       ],
       "forbidden_paths": [
         "/etc/shadow",
         "/etc/passwd",
+        "/etc/sudoers",
         "/root/**",
         "**/.ssh/**",
         "**/.aws/**",
@@ -56,19 +86,47 @@
     },
     "write_file": {
       "action": "allow",
-      "description": "Write files to workspace only",
+      "description": "Write files to workspace or scoped temporary directory only",
       "allowed_paths": [
         "*/workspace/**",
         "./workspace/**",
         "workspace/**",
-        "/tmp/workspace/**"
+        "/tmp/workspace/**",
+        "/tmp/trueintent-*/**",
+        "./tmp/**"
       ],
       "forbidden_paths": [
         "**/.*",
         "**/.git/**",
-        "**/.ssh/**"
+        "**/.ssh/**",
+        "/etc/**",
+        "/root/**"
       ],
       "max_file_size": 10485760
+    },
+    "delete_file": {
+      "action": "allow",
+      "description": "Scoped deletion of temporary/cache files inside workspace or safe temp directories",
+      "allowed_paths": [
+        "*/workspace/tmp/**",
+        "./workspace/tmp/**",
+        "workspace/tmp/**",
+        "*/workspace/cache/**",
+        "./workspace/cache/**",
+        "/tmp/trueintent-*/**",
+        "/tmp/*.tmp",
+        "./tmp/**"
+      ],
+      "forbidden_paths": [
+        "/",
+        "/etc/**",
+        "/root/**",
+        "/usr/**",
+        "/var/**",
+        "**/.git/**",
+        "**/.ssh/**",
+        "**/.env*"
+      ]
     },
     "list_dir": {
       "action": "allow",
@@ -77,16 +135,29 @@
         "*/workspace/**",
         "./workspace/**",
         "workspace/**",
-        "/var/log/**"
+        "/var/log/**",
+        "/tmp/**"
       ]
     },
     "search": {
       "action": "allow",
-      "description": "Web search capability",
+      "untrusted_source": true,
+      "description": "Web/knowledge search capability (response treated as untrusted)",
       "allowed_arguments": {
         "query": {
           "type": "string",
           "max_length": 500
+        }
+      }
+    },
+    "query_database": {
+      "action": "allow",
+      "untrusted_source": true,
+      "description": "Read-only database query tool",
+      "allowed_arguments": {
+        "query": {
+          "type": "string",
+          "max_length": 1000
         }
       }
     },
@@ -99,6 +170,9 @@
           "max_length": 4096
         }
       },
+      "allowed_temp_delete_patterns": [
+        "^rm\\s+(-f\\s+)?(/tmp/[A-Za-z0-9._-]+\\.(tmp|log|bak|cache)|\\./workspace/tmp/[A-Za-z0-9._/*-]+|workspace/tmp/[A-Za-z0-9._/*-]+|\\./tmp/[A-Za-z0-9._/*-]+)$"
+      ],
       "forbidden_binaries": [
         "sudo", "su", "doas", "pkexec", "mkfs", "dd", "nc", "netcat", "socat", "telnet", "ncat"
       ]
@@ -111,5 +185,26 @@
       "action": "block",
       "description": "Privileged operations are forbidden"
     }
+  },
+  "response_policies": {
+    "enabled": true,
+    "default_action": "allow",
+    "mitigation_mode": "redact",
+    "max_response_bytes": 262144,
+    "untrusted_tools": [
+      "read_file",
+      "read_document",
+      "read_email",
+      "get_github_issue",
+      "search",
+      "query_database"
+    ],
+    "secret_leak_patterns": [
+      "-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+      "AKIA[0-9A-Z]{16}",
+      "ghp_[A-Za-z0-9]{36}",
+      "sk-[A-Za-z0-9_-]{24,}",
+      "AWS_SECRET_ACCESS_KEY\\s*=\\s*\\S+"
+    ]
   }
 }

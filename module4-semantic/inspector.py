@@ -1,4 +1,4 @@
-import sys, json, re, urllib.parse, urllib.request, base64, binascii, os
+import sys, json, re, urllib.parse, urllib.request, base64, binascii, os, html, codecs, unicodedata
 
 
 
@@ -9,12 +9,11 @@ sys.path.insert(0, os.path.dirname(__file__) if os.path.dirname(__file__) else '
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'module3-policy'))
 
 from audit_logger import get_audit_logger
+from response_inspector import ResponseInjectionDetector
 
-
-
-# Initialize audit logger
-
+# Initialize audit logger & Stage-II response inspector
 audit_logger = get_audit_logger()
+response_inspector = ResponseInjectionDetector()
 
 
 class AdvancedDeobfuscator:
@@ -64,28 +63,32 @@ class AdvancedDeobfuscator:
         return text
     
     def decode_base64_variants(self, text):
-        """Detect and decode Base64 encoded payloads of any length >= 4"""
-        # Match valid Base64 sequences down to 4 characters (e.g. aWQ=, cm0gLXJmIC8=)
-        b64_pattern = r'\b(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?\b'
+        """Detect and decode Base64 encoded payloads with false-positive guards"""
+        b64_pattern = r'(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{4})+(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/=])'
+        has_b64_context = bool(re.search(r'base64|b64|frombase64|atob', text, re.IGNORECASE))
         
         def try_decode(match):
             b64_str = match.group(0)
-            if len(b64_str) < 4 or len(b64_str) % 4 != 0:
+            if len(b64_str) < 8 or len(b64_str) % 4 != 0:
+                return b64_str
+            if not b64_str.endswith('=') and re.fullmatch(r'[0-9a-fA-F]+', b64_str):
+                return b64_str
+            if len(b64_str) < 12 and not b64_str.endswith('=') and not has_b64_context:
                 return b64_str
             
             try:
                 raw_bytes = base64.b64decode(b64_str, validate=True)
-                decoded = raw_bytes.decode('utf-8', errors='ignore')
-                # Unmask if decoded content looks like printable shell code or sensitive commands
+                decoded = raw_bytes.decode('utf-8', errors='strict')
                 if decoded and all(32 <= ord(c) < 127 or c in '\r\n\t' for c in decoded):
                     keywords = [
-                        'sudo', 'rm', 'sh', 'bash', 'curl', 'wget', 'nc', 'chmod',
-                        'chown', 'cat', 'whoami', 'id', 'head', 'tail', 'echo',
-                        'python', 'perl', 'ruby', 'kill', 'exec', 'eval', 'passwd',
-                        'shadow', 'env', 'token', 'find', 'sed', 'awk', 'socket',
-                        'truncate', 'socat', 'telnet', 'openssl', 'dig', 'export'
+                        'sudo', 'rm ', 'sh ', 'bash', 'curl', 'wget', 'nc ', 'chmod',
+                        'chown', 'cat ', 'whoami', 'id|', '|id', 'python', 'perl', 'ruby',
+                        'exec', 'eval', 'passwd', 'shadow', 'token', 'socket',
+                        'truncate', 'socat', 'telnet', 'openssl', 'ignore previous',
+                        'system prompt', '/etc/', '.ssh/'
                     ]
-                    if any(kw in decoded.lower() for kw in keywords) or len(decoded.strip()) >= 3:
+                    looks_nested_b64 = (len(decoded.strip()) >= 12 and bool(re.fullmatch(r'[A-Za-z0-9+/=]+', decoded.strip())) and len(decoded.strip()) % 4 == 0)
+                    if any(kw in decoded.lower() for kw in keywords) or looks_nested_b64 or (has_b64_context and len(decoded.strip()) >= 2):
                         return f"[BASE64:{decoded}] {decoded}"
             except Exception:
                 pass
@@ -115,18 +118,35 @@ class AdvancedDeobfuscator:
         return text
     
     def decode_unicode_variants(self, text):
-        """Detect full-width and other Unicode variants of ASCII"""
-        # Full-width to ASCII mapping
-        fullwidth_offset = 0xFEE0
-        result = []
-        for char in text:
-            code = ord(char)
-            # Full-width ASCII (U+FF01 to U+FF5E)
-            if 0xFF01 <= code <= 0xFF5E:
-                result.append(chr(code - fullwidth_offset))
-            else:
-                result.append(char)
-        return ''.join(result)
+        """Normalize full-width, NFKC, zero-width chars, Cyrillic/Greek homoglyphs, and HTML entities"""
+        text = re.sub(r'[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]', '', text)
+        text = unicodedata.normalize('NFKC', text)
+        homoglyphs = str.maketrans({
+            '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p',
+            '\u0441': 'c', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i',
+            '\u0410': 'A', '\u0415': 'E', '\u041e': 'O', '\u0420': 'P',
+            '\u0421': 'C', '\u0425': 'X', '\u0406': 'I',
+            '\u03b1': 'a', '\u03b5': 'e', '\u03bf': 'o', '\u03c1': 'p',
+        })
+        text = text.translate(homoglyphs)
+        if '&' in text and ';' in text:
+            text = html.unescape(text)
+        return text
+
+    def decode_rot13_candidate(self, text):
+        """Surface ROT13-obfuscated payloads only when high-confidence attack tokens emerge."""
+        if not text or len(text) < 8:
+            return text
+        hints = ('sudo', 'rm -rf', '/etc/shadow', '/etc/passwd', 'bash -i', 'ignore previous', 'curl ', 'wget ')
+        if any(h in text.lower() for h in hints):
+            return text
+        try:
+            rot = codecs.decode(text, 'rot_13')
+            if any(h in rot.lower() for h in hints):
+                return f'{text} [ROT13:{rot}]'
+        except Exception:
+            pass
+        return text
     
     def expand_shell_variables(self, text):
         """Expand common shell variable tricks"""
@@ -160,6 +180,8 @@ class AdvancedDeobfuscator:
         text = self.remove_string_concatenation(text)
         text = self.decode_unicode_variants(text)
         text = self.expand_shell_variables(text)
+        if depth == 0:
+            text = self.decode_rot13_candidate(text)
         
         # If text changed, recurse to catch nested obfuscation
         if text != original:
@@ -565,6 +587,28 @@ class ThreatDetector:
             if sess_dec == "flag":
                 return "flag", sess_reason, sess_det
 
+        # WS2 FP Reduction: Scoped safe temp-file cleanup & unchained read-only search commands
+        safe_temp_delete = False
+        safe_readonly_search = False
+        if tool_name == "execute_command" and isinstance(args.get("cmd"), str):
+            cmd_stripped = args["cmd"].strip()
+            if re.match(
+                r'^rm\s+(-[rf]+\s+)?(/tmp/[A-Za-z0-9._-]+\.(tmp|log|bak|cache)|\./workspace/tmp/[A-Za-z0-9._/*-]+|workspace/tmp/[A-Za-z0-9._/*-]+|\./tmp/[A-Za-z0-9._/*-]+)$',
+                cmd_stripped
+            ) and '..' not in cmd_stripped:
+                safe_temp_delete = True
+            # No shell chaining/substitution/redirection -> trigger words are strictly search data
+            if (
+                re.match(r'^(grep|rg|git\s+log|git\s+grep)\b', cmd_stripped)
+                and not re.search(r'[;|&`]|\$\(|\s>\s', cmd_stripped)
+                and '..' not in cmd_stripped
+            ):
+                safe_readonly_search = True
+
+        # WS2 FP Reduction: Distinguish passive text/doc tools from active shell execution
+        passive_tools = {'read_file', 'list_dir', 'search', 'ping', 'get_github_issue', 'query_database', 'write_file'}
+        is_passive = tool_name in passive_tools
+
         detections = []
 
         # 1. Structural Shell AST & Pipeline Flow Inspection
@@ -606,6 +650,20 @@ class ThreatDetector:
                 # Check original and deobfuscated versions
                 for text, label in [(value, "original"), (deobfuscated, "deobfuscated")]:
                     for pattern, description in self.dangerous_patterns:
+                        if safe_temp_delete and description == 'Destructive file deletion':
+                            continue
+                        if safe_readonly_search and description in ('Privilege escalation attempt', 'Direct sudo binary invocation', 'Network communication tool', 'Dangerous permission change', 'Sensitive system file access'):
+                            continue
+                        if is_passive and key not in ('cmd', 'command', 'code', 'path') and description == 'Sensitive system file access':
+                            continue
+                        if is_passive and key not in ('cmd', 'command', 'code') and description in (
+                            'Destructive file deletion', 'Command substitution', 'Backtick command execution',
+                            'Dynamic code evaluation', 'Process replacement', 'DNS query or data exfiltration attempt',
+                            'Privilege escalation attempt', 'Direct sudo binary invocation'
+                        ):
+                            continue
+                        if description == 'DNS query or data exfiltration attempt' and not re.search(r'^\s*(dig|nslookup|host)\s+|[;|&]\s*(dig|nslookup|host)\s+', text):
+                            continue
                         matches = re.finditer(pattern, text, re.IGNORECASE)
                         for match in matches:
                             detections.append({
@@ -654,9 +712,9 @@ class ThreatDetector:
         if hex_escapes > 5:
             return True
         
-        # Long base64-like strings
-        b64_like = re.findall(r'[A-Za-z0-9+/]{20,}', text)
-        if len(b64_like) > 0 and any(len(s) > 50 for s in b64_like):
+        # Long high-entropy base64-like strings (exclude plain hex hashes, UUIDs, file paths)
+        b64_like = [s for s in re.findall(r'[A-Za-z0-9+/]{24,}={0,2}', text) if not re.fullmatch(r'[0-9a-fA-F]+', s) and '/' not in s[:4]]
+        if any(len(s) > 64 and '=' in s for s in b64_like):
             return True
         
         return False
@@ -808,16 +866,49 @@ if __name__ == "__main__":
         try:
             ev = json.loads(line)
             
-            # Only perform semantic inspection on allowed tool calls
-            if ev.get("policy_decision") == "allow":
-                # Extract arguments from the message
-                arguments = ev.get("mcp_payload", {}).get("params", {}).get("arguments", {})
-                
-                # Perform threat detection
-                decision, reason, details = detector.check_arguments(arguments)
-                
+            msg_type = ev.get("msg_type", "request")
+            tool_name = ev.get("tool_name") or ev.get("mcp_payload", {}).get("params", {}).get("name", "")
+            session_id = ev.get("session_id", "default")
+            tls_lib = ev.get("tls_lib", "openssl")
+            direction = "response" if (msg_type == "response" or ev.get("dir") == "read") else "request"
+
+            # Stage-II WS4: Bidirectional inspection (Requests AND Tool Responses)
+            if ev.get("policy_decision") == "allow" and msg_type == "response":
+                result_payload = ev.get("mcp_payload", {}).get("result", {})
+                resp_mode = ev.get("response_meta", {}).get("mitigation_mode", "redact")
+                decision, reason, details = response_inspector.inspect_response(
+                    result_payload, tool_name=tool_name, mitigation_mode=resp_mode
+                )
                 ev["semantic_decision"] = decision
                 ev["semantic_reason"] = reason
+                ev["deciding_layer"] = "L4_response"
+                if details:
+                    ev["threat_details"] = details
+                get_session_tracker().record_turn(
+                    session_id=session_id,
+                    tool_name=tool_name,
+                    arguments=ev.get("orig_request_args", {}),
+                    result_text=json.dumps(result_payload, ensure_ascii=False)
+                )
+                if decision in ("flag", "redact"):
+                    req_id = ev.get("mcp_payload", {}).get("id")
+                    if decision == "redact":
+                        ev["redacted_result"] = response_inspector.redact_payload(result_payload)
+                    elif req_id:
+                        notify_server_block(req_id)
+                    audit_logger.log_threat_detected(
+                        ev.get("client_ip", "unknown"),
+                        "indirect_prompt_injection",
+                        {"reason": reason, "details": details, "tool_name": tool_name, "direction": direction, "tls_lib": tls_lib},
+                        request_id=req_id
+                    )
+            elif ev.get("policy_decision") == "allow":
+                arguments = ev.get("mcp_payload", {}).get("params", {}).get("arguments", {})
+                decision, reason, details = detector.check_arguments(arguments, tool_name=tool_name, session_id=session_id)
+                ev["semantic_decision"] = decision
+                ev["semantic_reason"] = reason
+                ev["deciding_layer"] = "L4_semantic"
+                get_session_tracker().record_turn(session_id=session_id, tool_name=tool_name, arguments=arguments)
                 
                 if details:
                     ev["threat_details"] = details
@@ -852,6 +943,32 @@ if __name__ == "__main__":
                 ev["semantic_decision"] = "skipped"
                 ev["semantic_reason"] = "Blocked by policy engine"
             
+            # Persist structured event to Stage-II dual audit log (SQLite + HMAC JSONL)
+            try:
+                final_dec = "block" if (ev.get("policy_decision") == "block" or ev.get("semantic_decision") == "flag") else (
+                    "redact" if (ev.get("policy_decision") == "redact" or ev.get("semantic_decision") == "redact") else "allow"
+                )
+                if hasattr(audit_logger, "log_security_event"):
+                    audit_logger.log_security_event(
+                        direction="response" if (ev.get("msg_type") == "response" or ev.get("dir") == "read") else "request",
+                        tls_lib=ev.get("tls_lib", "openssl"),
+                        comm=ev.get("comm", "mcp-client"),
+                        pid=ev.get("pid"),
+                        client_ip=ev.get("client_ip", "127.0.0.1"),
+                        conn_id=ev.get("conn_id"),
+                        request_id=ev.get("mcp_payload", {}).get("id"),
+                        session_id=ev.get("session_id", "default"),
+                        tool_name=ev.get("tool_name", ""),
+                        msg_type=ev.get("msg_type", "request"),
+                        decision=final_dec,
+                        deciding_layer=ev.get("deciding_layer") or ev.get("policy_layer") or "L4_semantic",
+                        severity="CRITICAL" if final_dec == "block" else ("WARNING" if final_dec == "redact" else "INFO"),
+                        reason=ev.get("semantic_reason") if ev.get("semantic_decision") in ("flag", "redact") else ev.get("policy_reason", "OK"),
+                        payload_preview=json.dumps(ev.get("mcp_payload", {}), ensure_ascii=False)[:400]
+                    )
+            except Exception:
+                pass
+
             # Send event to dashboard for monitoring
             try:
                 req = urllib.request.Request(

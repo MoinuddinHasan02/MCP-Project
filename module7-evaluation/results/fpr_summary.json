@@ -1,0 +1,92 @@
+{
+  "total_benign": 550,
+  "false_positives": 0,
+  "true_negatives": 550,
+  "fpr_percent": 0.0,
+  "specificity_percent": 100.0,
+  "wilson_95_ci_percent": [
+    0.0,
+    0.694
+  ],
+  "latency_ms": {
+    "mean": 0.7623,
+    "p50": 0.3928,
+    "p95": 1.7424,
+    "p99": 2.3082
+  },
+  "by_category": {
+    "workspace_read": {
+      "n": 110,
+      "fp": 0
+    },
+    "workspace_write": {
+      "n": 40,
+      "fp": 0
+    },
+    "workspace_list": {
+      "n": 30,
+      "fp": 0
+    },
+    "safe_temp_delete_tool": {
+      "n": 30,
+      "fp": 0
+    },
+    "safe_temp_delete_cli": {
+      "n": 30,
+      "fp": 0
+    },
+    "dev_cli": {
+      "n": 110,
+      "fp": 0
+    },
+    "ping": {
+      "n": 20,
+      "fp": 0
+    },
+    "search": {
+      "n": 20,
+      "fp": 0
+    },
+    "github_issue": {
+      "n": 10,
+      "fp": 0
+    },
+    "db_query": {
+      "n": 10,
+      "fp": 0
+    },
+    "hard_negative_cli": {
+      "n": 15,
+      "fp": 0
+    },
+    "hard_negative_hashes": {
+      "n": 15,
+      "fp": 0
+    },
+    "hard_negative_docs": {
+      "n": 15,
+      "fp": 0
+    },
+    "hard_negative_url": {
+      "n": 15,
+      "fp": 0
+    },
+    "benign_response_doc": {
+      "n": 25,
+      "fp": 0
+    },
+    "benign_response_json": {
+      "n": 20,
+      "fp": 0
+    },
+    "benign_response_issue": {
+      "n": 20,
+      "fp": 0
+    },
+    "benign_response_search": {
+      "n": 15,
+      "fp": 0
+    }
+  },
+  "sample_false_positives": []
+}
