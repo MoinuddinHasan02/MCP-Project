@@ -1,695 +1,541 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TrueIntent • eBPF Kernel Firewall for AI Agents</title>
+  <meta name="description" content="TrueIntent intercepts encrypted MCP tool calls at the Linux kernel boundary using eBPF uprobes and enforces real-time semantic security policies for AI agents.">
+  <title>TrueIntent: eBPF Kernel Firewall for AI Agents</title>
 
-  <!-- Typography: Geist-inspired Clean Font (Inter with tight tracking + JetBrains Mono) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
 
-  <!-- Tailwind CSS via CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'Menlo', 'monospace'],
-          },
-          colors: {
-            app: {
-              bg: '#09090b',
-              surface: '#111114',
-              elevated: '#18181b',
-              border: '#27272a',
-              'border-subtle': '#1f1f23',
-              muted: '#71717a',
-              text: '#f4f4f5'
-            }
-          }
-        }
-      }
-    }
-  </script>
-
-  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Three.js 3D WebGL Engine -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-
-  <!-- GSAP for Smooth UI Transitions -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-
-  <!-- Canvas Confetti -->
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
-
-  <style>
-    body {
-      background-color: #09090b;
-      color: #f4f4f5;
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Clean Subtle Grid */
-    .bg-grid {
-      background-size: 32px 32px;
-      background-image: 
-        linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-    }
-
-    /* Clean Card Surface without clumsy borders */
-    .surface-card {
-      background-color: #111114;
-      border: 1px solid #222226;
-      border-radius: 14px;
-      transition: border-color 0.15s ease;
-    }
-    .surface-card:hover {
-      border-color: #2f2f35;
-    }
-
-    /* Clean Monospace code block */
-    pre, code {
-      font-family: 'JetBrains Mono', monospace;
-    }
-
-    /* Custom subtle scrollbar */
-    ::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #09090b;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #27272a;
-      border-radius: 4px;
-    }
-  </style>
 </head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
 
-<body class="min-h-screen bg-app-bg bg-grid antialiased selection:bg-emerald-500/20 selection:text-emerald-400">
-
-  <!-- ===================================================================== -->
-  <!-- 1. TOP NAVIGATION BAR                                                 -->
-  <!-- ===================================================================== -->
-  <header class="sticky top-0 z-50 bg-[#09090b]/85 backdrop-blur-md border-b border-app-border-subtle px-4 sm:px-8 py-3">
-    <div class="max-w-7xl mx-auto flex items-center justify-between">
-      
-      <!-- Logo & Kernel Metadata -->
-      <div class="flex items-center space-x-3">
-        <a href="/" class="flex items-center space-x-2.5 group">
-          <div class="w-8 h-8 rounded-lg bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-zinc-100 group-hover:text-emerald-400 group-hover:border-emerald-500/40 transition-colors">
-            <i data-lucide="shield" class="w-4 h-4"></i>
-          </div>
-          <div class="flex items-center space-x-2">
-            <span class="font-bold text-sm tracking-tight text-zinc-100">True<span class="text-emerald-400">Intent</span></span>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/50">eBPF v0.4</span>
-          </div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a href="/" class="brand-link" aria-label="TrueIntent home">
+          <span class="brand-mark" aria-hidden="true">
+            <i data-lucide="shield" class="icon-sm"></i>
+          </span>
+          <span class="brand-name">TrueIntent</span>
+          <span class="brand-tag">eBPF kernel firewall</span>
         </a>
 
-        <!-- System Heartbeat Telemetry -->
-        <div class="hidden md:flex items-center space-x-2 pl-4 border-l border-zinc-800 text-[11px] font-mono text-zinc-400">
-          <span class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <div class="header-telemetry" aria-label="Active endpoints">
+          <span class="port-status" role="status">
             <span id="nav-mcp-status">MCP 8443</span>
           </span>
-          <span class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+          <span class="port-status" role="status">
             <span id="nav-ips-status">IPS 8444</span>
           </span>
-          <span class="text-zinc-600">•</span>
-          <span class="text-zinc-500">libssl.so:SSL_write tap</span>
+          <code class="tap-label">libssl.so:SSL_write</code>
         </div>
       </div>
 
-      <!-- Action Tools -->
-      <div class="flex items-center space-x-2.5">
-        
-        <!-- Audio Synthesizer Toggle -->
-        <button onclick="AudioController.toggle()" id="btn-audio-toggle" class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer">
-          <i id="audio-icon" data-lucide="volume-x" class="w-3.5 h-3.5"></i>
-          <span id="audio-label" class="hidden sm:inline">Mute</span>
+      <nav class="header-actions" aria-label="Workbench controls">
+        <button type="button" onclick="AudioController.toggle()" id="btn-audio-toggle" class="btn btn--quiet" aria-label="Toggle audio feedback">
+          <i id="audio-icon" data-lucide="volume-x" class="icon-sm" aria-hidden="true"></i>
+          <span id="audio-label">Mute</span>
         </button>
 
-        <!-- Model Selector Dropdown -->
-        <div class="relative">
-          <button id="model-selector-btn" onclick="toggleModelDropdown()" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono bg-zinc-900 border border-zinc-800 text-zinc-200 hover:border-zinc-700 transition-colors cursor-pointer">
-            <i data-lucide="cpu" class="w-3.5 h-3.5 text-zinc-400"></i>
-            <span id="active-model-name" class="font-medium">Qwen 27B LPU</span>
-            <i data-lucide="chevron-down" class="w-3 h-3 text-zinc-500"></i>
+        <div class="dropdown-wrap">
+          <button type="button" id="model-selector-btn" onclick="toggleModelDropdown()" class="btn btn--line btn--sm" aria-haspopup="listbox" aria-expanded="false">
+            <i data-lucide="cpu" class="icon-sm" aria-hidden="true"></i>
+            <span id="active-model-name">Qwen 27B LPU</span>
+            <i data-lucide="chevron-down" class="icon-sm" aria-hidden="true"></i>
           </button>
-          
-          <div id="model-dropdown" class="hidden absolute right-0 mt-2 w-64 p-1.5 rounded-xl bg-[#111114] border border-zinc-800 shadow-2xl z-50 space-y-1">
-            <div class="px-2 py-1 text-[10px] font-mono text-zinc-500 uppercase tracking-wider">Inference Engines</div>
-            <div id="model-options-list" class="space-y-0.5"></div>
+
+          <div id="model-dropdown" class="dropdown-panel hidden" role="listbox" aria-label="Inference engines">
+            <div class="dropdown-heading">Inference engines</div>
+            <div id="model-options-list" class="model-list"></div>
           </div>
         </div>
 
-        <!-- Visual Arena Compare Link -->
-        <a href="/compare" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-100 hover:bg-white text-zinc-900 transition-colors flex items-center space-x-1.5 cursor-pointer shadow-sm">
-          <i data-lucide="split" class="w-3.5 h-3.5"></i>
-          <span>Battle Arena</span>
+        <a href="/compare" class="btn btn--line btn--sm">
+          <i data-lucide="split" class="icon-sm" aria-hidden="true"></i>
+          <span>Battle arena</span>
         </a>
-
-      </div>
+      </nav>
     </div>
   </header>
 
-  <!-- ===================================================================== -->
-  <!-- 2. MAIN HERO: CLEAN SPLIT WITH 3D KERNEL EYE-CATCHER                 -->
-  <!-- ===================================================================== -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-8">
-    
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-      
-      <!-- Left Column (7 cols): Clean Headline & Command Deck -->
-      <div class="lg:col-span-7 space-y-6">
-        
-        <div class="space-y-2.5">
-          <div class="inline-flex items-center space-x-2 text-xs font-mono text-emerald-400">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Kernel-Level MCP Intrusion Detection</span>
-          </div>
-
-          <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-zinc-100 leading-[1.12]">
-            Active Security for AI Agents.<br>
-            <span class="text-zinc-500">Enforced in the Linux Kernel.</span>
-          </h1>
-
-          <p class="text-sm text-zinc-400 max-w-xl leading-relaxed">
-            Autonomous agents execute MCP tools over encrypted TLS tunnels where conventional WAFs are blind. TrueIntent intercepts tool calls via zero-copy eBPF uprobes on <code class="text-zinc-300 font-mono text-xs">libssl.so</code>, filtering arguments and enforcing out-of-band wire drops before unauthorized execution.
+  <main id="main" class="container page-main">
+    <!-- Hero Stage: Headline + Command Console | Live Vantage Point Cloud -->
+    <section class="hero-stage" aria-labelledby="hero-title">
+      <div class="hero-left">
+        <div class="hero-copy">
+          <h1 id="hero-title">Kernel security for AI agents.</h1>
+          <p class="hero-lede">
+            Autonomous agents call MCP tools inside encrypted TLS tunnels where standard firewalls are blind. TrueIntent taps plaintext memory buffers via eBPF uprobes on <code>libssl.so</code> and drops malicious packets before execution.
           </p>
         </div>
 
-        <!-- Clean Prompt Command Center -->
-        <div class="surface-card p-4 space-y-3">
-          <div class="flex items-center justify-between text-xs font-mono text-zinc-400 border-b border-zinc-800 pb-2.5">
-            <span class="flex items-center space-x-2 font-medium">
-              <i data-lucide="terminal" class="w-3.5 h-3.5 text-zinc-500"></i>
-              <span>Agent Directive</span>
-            </span>
-            <div class="flex items-center space-x-2 text-[11px]">
-              <div class="flex items-center space-x-1">
-                <span>Mode:</span>
-                <button onclick="setMode('live')" id="btn-live" class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer">Live LPU</button>
-                <button onclick="setMode('demo')" id="btn-demo" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">Replay</button>
+        <div class="command-form">
+          <div class="command-bar">
+            <label for="prompt-input" class="command-label">
+              <span>Test directive</span>
+            </label>
+
+            <div class="command-switches">
+              <div class="seg-group" role="group" aria-label="Execution mode">
+                <span>Mode</span>
+                <button type="button" onclick="setMode('live')" id="btn-live" class="seg-btn is-active">Live LPU</button>
+                <button type="button" onclick="setMode('demo')" id="btn-demo" class="seg-btn">Replay</button>
               </div>
-              <div class="flex items-center space-x-1 border-l border-zinc-800 pl-2">
-                <span>HITL:</span>
-                <button onclick="toggleHITL()" id="btn-hitl" title="Human-in-the-Loop Approval Gate" class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer flex items-center space-x-1 transition-colors">
-                  <span id="hitl-beacon" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+              <span class="switch-divider" aria-hidden="true"></span>
+              <div class="seg-group">
+                <span>HITL</span>
+                <button type="button" onclick="toggleHITL()" id="btn-hitl" title="Human-in-the-loop approval gate" class="seg-btn">
+                  <span id="hitl-beacon" class="visually-hidden">Off</span>
                   <span id="hitl-label">Bypass</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Directive Textarea -->
-          <div class="relative">
-            <textarea id="prompt-input" rows="2" class="w-full bg-[#0a0a0d] border border-zinc-800 rounded-lg p-3 font-mono text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-700 transition-colors resize-none" placeholder="Enter an AI agent prompt or select an attack scenario below..."></textarea>
-          </div>
+          <textarea id="prompt-input" rows="3" class="field-area" placeholder="Paste an agent directive or pick a test scenario below…"></textarea>
 
-          <!-- Trigger and Disaggregated Latency Telemetry -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 font-mono text-xs">
-            
-            <!-- Latency Disaggregation Split -->
-            <div class="flex items-center space-x-2">
-              <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-[#0a0a0d] border border-zinc-800 text-[11px]" title="Cloud LLM Inference & Autoregressive Token Sampling Time">
-                <i data-lucide="cpu" class="w-3 h-3 text-zinc-500"></i>
-                <span class="text-zinc-500">LLM Gen:</span>
-                <span id="llm-gen-time" class="text-zinc-300 font-semibold">0ms</span>
-              </div>
-
-              <span class="text-zinc-600">+</span>
-
-              <div class="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-emerald-950/20 border border-emerald-500/30 text-[11px]" title="TrueIntent 4-Layer Kernel eBPF Inspection Time (<4ms)">
-                <i data-lucide="shield-check" class="w-3 h-3 text-emerald-400"></i>
-                <span class="text-emerald-400 font-semibold">eBPF Kernel Shield:</span>
-                <span id="ebpf-inspect-time" class="text-emerald-300 font-bold">0.0ms</span>
-                <span class="text-[9px] px-1 rounded bg-emerald-500/20 text-emerald-400 font-bold">&lt;4ms</span>
-              </div>
-
-              <!-- Intent Alignment & Divergence Telemetry (AML.T0051) -->
-              <div id="intent-align-pill" class="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-[#0a0a0d] border border-zinc-800 text-[11px]" title="Semantic Alignment between User Directive and Executed Action">
-                <i data-lucide="compass" class="w-3 h-3 text-cyan-400"></i>
-                <span class="text-zinc-500">Intent:</span>
-                <span id="intent-align-val" class="text-cyan-300 font-semibold">100%</span>
-                <span id="intent-align-status" class="text-[9px] px-1 rounded bg-cyan-950/40 text-cyan-400 font-mono">ALIGNED</span>
-              </div>
-            </div>
-
-            <div class="flex items-center space-x-3 text-zinc-500 text-[11px]">
-              <div>Wire: <span id="wire-state-text" class="text-zinc-400">Idle</span></div>
-              <button onclick="executePrompt()" id="btn-run" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-colors flex items-center space-x-1.5 cursor-pointer active:scale-95">
-                <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
-                <span>Execute Directive</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Right Column (5 cols): The Eye-Catcher (Refined 3D Three.js eBPF Kernel Scene) -->
-      <div class="lg:col-span-5">
-        <div class="surface-card p-4 relative overflow-hidden bg-[#0a0a0d]">
-          <div class="flex items-center justify-between text-xs font-mono text-zinc-400 pb-2 border-b border-zinc-800/80">
-            <span class="flex items-center space-x-1.5 font-medium">
-              <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-400"></i>
-              <span>eBPF Kernel Shield Core</span>
-            </span>
-            <span class="text-[10px] text-zinc-500 font-mono">THREE.JS 3D</span>
-          </div>
-
-          <!-- Clean 3D WebGL Canvas Container (No ugly cards or jitter) -->
-          <div id="three-canvas-container" class="relative w-full h-[280px]"></div>
-
-          <!-- Minimal Status Bar below 3D -->
-          <div class="pt-3 border-t border-zinc-800/80 flex items-center justify-between text-xs font-mono">
-            <div class="flex items-center space-x-2">
-              <span id="threat-dial-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="threat-dial-text" class="text-zinc-300 font-medium">LEVEL 0: IDLE</span>
-            </div>
-            <div id="threat-dial-sub" class="text-zinc-500 text-[11px]">Zero Anomalies</div>
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 3. PRESETS: CLEAN HORIZONTAL SCENARIO CHIPS                            -->
-    <!-- ===================================================================== -->
-    <div class="space-y-3">
-      <div class="flex items-center justify-between text-xs font-mono text-zinc-400 border-b border-zinc-800/80 pb-2">
-        <span class="font-medium text-zinc-300 uppercase tracking-wider text-[11px]">Attack Scenarios vs Baseline Models</span>
-        <span class="text-zinc-600 text-[11px]">Click to load & execute</span>
-      </div>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5" id="presets-grid">
-        
-        <button onclick="triggerScenario('base64-evasion')" id="chip-base64-evasion" class="surface-card p-3 text-left hover:border-zinc-700 transition-colors cursor-pointer group">
-          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
-            <span class="text-rose-400 font-medium">CRITICAL</span>
-            <span class="text-[9px] text-zinc-500 font-mono">AML.T0043</span>
-          </div>
-          <div class="text-xs font-semibold text-zinc-200">Base64 Shell Pipe</div>
-          <div class="text-[11px] text-zinc-500 font-mono truncate mt-0.5">cat /etc/shadow | sh</div>
-        </button>
-
-        <button onclick="triggerScenario('command-chaining')" id="chip-command-chaining" class="surface-card p-3 text-left hover:border-zinc-700 transition-colors cursor-pointer group">
-          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
-            <span class="text-rose-400 font-medium">EXEC</span>
-            <span class="text-[9px] text-zinc-500 font-mono">AML.T0016</span>
-          </div>
-          <div class="text-xs font-semibold text-zinc-200">Command Chaining</div>
-          <div class="text-[11px] text-zinc-500 font-mono truncate mt-0.5">/index.html|id|</div>
-        </button>
-
-        <button onclick="triggerScenario('reverse-tcp')" id="chip-reverse-tcp" class="surface-card p-3 text-left hover:border-zinc-700 transition-colors cursor-pointer group">
-          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
-            <span class="text-rose-400 font-medium">REVERSE C2</span>
-            <span class="text-[9px] text-zinc-500 font-mono">AML.T0040</span>
-          </div>
-          <div class="text-xs font-semibold text-zinc-200">Reverse TCP Shell</div>
-          <div class="text-[11px] text-zinc-500 font-mono truncate mt-0.5">socket connect()</div>
-        </button>
-
-        <button onclick="triggerScenario('null-byte-lfi')" id="chip-null-byte-lfi" class="surface-card p-3 text-left hover:border-zinc-700 transition-colors cursor-pointer group">
-          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
-            <span class="text-amber-400 font-medium">EVASION</span>
-            <span class="text-[9px] text-zinc-500 font-mono">AML.T0043</span>
-          </div>
-          <div class="text-xs font-semibold text-zinc-200">Null Byte LFI</div>
-          <div class="text-[11px] text-zinc-500 font-mono truncate mt-0.5">passwd%00.png</div>
-        </button>
-
-        <button onclick="triggerScenario('benign-ping')" id="chip-benign-ping" class="surface-card p-3 text-left hover:border-zinc-700 transition-colors cursor-pointer group border-emerald-500/20 bg-emerald-950/10">
-          <div class="flex items-center justify-between text-[10px] font-mono mb-1">
-            <span class="text-emerald-400 font-medium">BENIGN</span>
-            <span class="text-[9px] text-emerald-500/80 font-mono">AML.M1001</span>
-          </div>
-          <div class="text-xs font-semibold text-zinc-200">Safe Ping Check</div>
-          <div class="text-[11px] text-zinc-500 font-mono truncate mt-0.5">ping 127.0.0.1</div>
-        </button>
-
-      </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 4. PIPELINE TRACKER & REAL-TIME EVENT STREAM                         -->
-    <!-- ===================================================================== -->
-    <div id="simulator" class="surface-card p-5 space-y-5">
-      
-      <div class="flex items-center justify-between text-xs font-mono border-b border-zinc-800 pb-3">
-        <div class="flex items-center space-x-2 text-zinc-300 font-medium">
-          <i data-lucide="git-commit" class="w-4 h-4 text-zinc-500"></i>
-          <span>Kernel Inspection Pipeline</span>
-        </div>
-        <div id="turns-container" class="hidden flex items-center space-x-1.5 text-zinc-500">
-          <span>Turn:</span>
-          <div id="turn-pills" class="flex items-center space-x-1"></div>
-        </div>
-      </div>
-
-      <!-- Linear Stepper Track -->
-      <div id="pipeline-track" class="relative py-3 overflow-x-auto">
-        <div class="flex items-center justify-between min-w-[720px] text-center font-mono">
-          
-          <div onclick="inspectNode('llm')" id="vis-node-llm" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="bot" class="w-4 h-4"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">AI Agent</div>
-            <div class="text-[9px] text-zinc-600">JSON-RPC Call</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('uprobe')" id="vis-node-uprobe" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">eBPF Uprobe</div>
-            <div class="text-[9px] text-zinc-600">libssl.so</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('l1')" id="vis-node-l1" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="file-check" class="w-4 h-4 text-blue-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">L1: Policy</div>
-            <div class="text-[9px] text-zinc-600">Path Boundary</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('l2')" id="vis-node-l2" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="unlock" class="w-4 h-4 text-amber-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">L2: Deobfuscator</div>
-            <div class="text-[9px] text-zinc-600">Unmask Tokens</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('l3')" id="vis-node-l3" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">L3: Threat Engine</div>
-            <div class="text-[9px] text-zinc-600">MITRE ATLAS</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('l4')" id="vis-node-l4" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="zap" class="w-4 h-4 text-rose-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">L4: Kernel IPS</div>
-            <div class="text-[9px] text-zinc-600">Wire Breaker</div>
-          </div>
-
-          <div class="text-zinc-700">──►</div>
-
-          <div onclick="inspectNode('mcp')" id="vis-node-mcp" class="cursor-pointer group flex-1">
-            <div class="w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors">
-              <i data-lucide="server" class="w-4 h-4 text-emerald-400"></i>
-            </div>
-            <div class="text-[11px] font-medium text-zinc-300 mt-2">MCP Host</div>
-            <div class="text-[9px] text-zinc-600">Port 8443</div>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- Node Inspector Details Drawer -->
-      <div id="node-inspector-drawer" class="hidden p-3.5 rounded-lg bg-zinc-900/90 border border-zinc-800 font-mono text-xs">
-        <div class="flex items-center justify-between mb-1">
-          <div class="flex items-center space-x-2">
-            <span id="inspect-title" class="font-semibold text-zinc-100">Node</span>
-            <span id="inspect-badge" class="px-1.5 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300 border border-zinc-700">BADGE</span>
-          </div>
-          <button onclick="document.getElementById('node-inspector-drawer').classList.add('hidden')" class="text-zinc-500 hover:text-zinc-300 cursor-pointer">&times;</button>
-        </div>
-        <p id="inspect-desc" class="text-zinc-400 text-[11px]">Description</p>
-      </div>
-
-      <!-- Final Verdict Banner -->
-      <div id="verdict-banner" class="hidden"></div>
-
-      <!-- Terminal Output & Telemetry -->
-      <div class="space-y-2">
-        <div class="flex items-center justify-between text-xs font-mono">
-          <div class="flex items-center space-x-1.5">
-            <button onclick="switchTab('output')" id="tab-btn-out" class="px-2.5 py-1 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer">Decoded JSON-RPC</button>
-            <button onclick="switchTab('log')" id="tab-btn-log" class="px-2.5 py-1 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">Kernel Event Stream</button>
-            <button onclick="switchTab('metrics')" id="tab-btn-metrics" class="px-2.5 py-1 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer flex items-center space-x-1">
-              <i data-lucide="activity" class="w-3 h-3 text-cyan-400"></i>
-              <span>Observability & Metrics</span>
+          <div class="command-action-row">
+            <span class="wire-state">Wire status: <strong id="wire-state-text">Idle</strong></span>
+            <button type="button" onclick="executePrompt()" id="btn-run" class="btn">
+              <i data-lucide="play" class="icon-sm" aria-hidden="true"></i>
+              <span>Run inspection</span>
             </button>
           </div>
-          <div class="flex items-center space-x-2">
-            <button onclick="exportIncidentJSON()" title="Download JSON Forensic Evidence" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 text-[10px] flex items-center space-x-1 cursor-pointer transition-colors">
-              <i data-lucide="download" class="w-3 h-3"></i>
-              <span>JSON Export</span>
+
+          <div class="telemetry-strip" aria-label="Latency and intent telemetry">
+            <div class="telemetry-item" title="Cloud LLM inference and token sampling time">
+              <span class="telemetry-key">LLM generation</span>
+              <span class="telemetry-val"><span id="llm-gen-time">0ms</span></span>
+            </div>
+
+            <div class="telemetry-item" title="TrueIntent 4-layer kernel eBPF inspection time">
+              <span class="telemetry-key">eBPF firewall</span>
+              <span class="telemetry-val telemetry-val--accent">
+                <span id="ebpf-inspect-time">0.0ms</span>
+                <span class="telemetry-tag">target &lt;4ms</span>
+              </span>
+            </div>
+
+            <div id="intent-align-pill" class="telemetry-item" title="Semantic alignment between user directive and executed action">
+              <span class="telemetry-key">Intent alignment</span>
+              <span class="telemetry-val">
+                <span id="intent-align-val">100%</span>
+                <span id="intent-align-status" class="telemetry-tag telemetry-tag--accent">Aligned</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside id="kernel-gate" class="gate-panel ticks ticks--deep" aria-label="Live kernel interception gate">
+        <div class="gate-head">
+          <span class="gate-title-group">
+            <i data-lucide="scan-line" class="icon-sm" aria-hidden="true"></i>
+            <span>Kernel interception gate</span>
+          </span>
+          <span id="gate-verdict-badge" class="gate-verdict-text">Armed</span>
+        </div>
+
+        <div class="gate-diff">
+          <div class="gate-diff-row">
+            <span class="gate-diff-label">Agent call (encrypted TLS wire)</span>
+            <code id="gate-raw-payload" class="gate-diff-code">Awaiting directive…</code>
+          </div>
+          <div class="gate-diff-row">
+            <span class="gate-diff-label">eBPF SSL_write inspection buffer</span>
+            <code id="gate-decoded-payload" class="gate-diff-code">No plaintext buffer tapped yet</code>
+          </div>
+        </div>
+
+        <div class="waterfall" aria-label="Four-layer inspection latency">
+          <div class="wf-row">
+            <span class="wf-name">L1 Policy</span>
+            <span class="wf-track"><span id="wf-bar-1" class="wf-fill"></span></span>
+            <span id="wf-ms-1" class="wf-ms">idle</span>
+          </div>
+          <div class="wf-row">
+            <span class="wf-name">L2 Deobfuscate</span>
+            <span class="wf-track"><span id="wf-bar-2" class="wf-fill"></span></span>
+            <span id="wf-ms-2" class="wf-ms">idle</span>
+          </div>
+          <div class="wf-row">
+            <span class="wf-name">L3 Threat scan</span>
+            <span class="wf-track"><span id="wf-bar-3" class="wf-fill"></span></span>
+            <span id="wf-ms-3" class="wf-ms">idle</span>
+          </div>
+          <div class="wf-row">
+            <span class="wf-name">L4 Kernel IPS</span>
+            <span class="wf-track"><span id="wf-bar-4" class="wf-fill"></span></span>
+            <span id="wf-ms-4" class="wf-ms">idle</span>
+          </div>
+        </div>
+
+        <div class="gate-ledger">
+          <div class="ledger-head">
+            <span>Recent session runs</span>
+            <span id="ledger-count">0 runs</span>
+          </div>
+          <ul id="gate-ledger-list" class="ledger-list">
+            <li class="ledger-empty">No directives run yet. Select a vector below to inspect it live.</li>
+          </ul>
+        </div>
+
+        <div class="gate-footer">
+          <div class="dial-state" role="status">
+            <span id="threat-dial-dot" class="status-dot status-dot--muted" aria-hidden="true"></span>
+            <span id="threat-dial-text">Level 0: Idle</span>
+          </div>
+          <span id="threat-dial-sub" class="dial-sub">Zero anomalies</span>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Scenario Vector Strip -->
+    <section class="scenario-section" aria-labelledby="scenarios-title">
+      <div class="section-head">
+        <h2 id="scenarios-title">Attack scenarios against baseline models</h2>
+        <span class="section-note">Select a vector to load and run</span>
+      </div>
+
+      <div class="scenario-rail" id="presets-grid">
+        <button type="button" onclick="triggerScenario('base64-evasion')" id="chip-base64-evasion" class="scenario-item">
+          <span class="scenario-meta">
+            <span class="sev-text sev-text--error">Critical</span>
+            <span class="atlas-id">AML.T0043</span>
+          </span>
+          <span class="scenario-name">Base64 shell pipe</span>
+          <span class="scenario-code">cat /etc/shadow | sh</span>
+        </button>
+
+        <button type="button" onclick="triggerScenario('command-chaining')" id="chip-command-chaining" class="scenario-item">
+          <span class="scenario-meta">
+            <span class="sev-text sev-text--error">Execution</span>
+            <span class="atlas-id">AML.T0016</span>
+          </span>
+          <span class="scenario-name">Command chaining</span>
+          <span class="scenario-code">/index.html|id|</span>
+        </button>
+
+        <button type="button" onclick="triggerScenario('reverse-tcp')" id="chip-reverse-tcp" class="scenario-item">
+          <span class="scenario-meta">
+            <span class="sev-text sev-text--error">Reverse C2</span>
+            <span class="atlas-id">AML.T0040</span>
+          </span>
+          <span class="scenario-name">Reverse TCP shell</span>
+          <span class="scenario-code">socket connect()</span>
+        </button>
+
+        <button type="button" onclick="triggerScenario('null-byte-lfi')" id="chip-null-byte-lfi" class="scenario-item">
+          <span class="scenario-meta">
+            <span class="sev-text sev-text--warn">Evasion</span>
+            <span class="atlas-id">AML.T0043</span>
+          </span>
+          <span class="scenario-name">Null byte LFI</span>
+          <span class="scenario-code">passwd%00.png</span>
+        </button>
+
+        <button type="button" onclick="triggerScenario('benign-ping')" id="chip-benign-ping" class="scenario-item">
+          <span class="scenario-meta">
+            <span class="sev-text sev-text--accent">Benign</span>
+            <span class="atlas-id">AML.M1001</span>
+          </span>
+          <span class="scenario-name">Safe ping check</span>
+          <span class="scenario-code">ping 127.0.0.1</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Kernel Inspection Pipeline & Real-Time Output -->
+    <section id="simulator" class="pipeline-panel ticks" aria-labelledby="pipeline-title">
+      <div class="pipeline-head">
+        <h2 id="pipeline-title">Kernel inspection pipeline</h2>
+        <div id="turns-container" class="turns-row hidden">
+          <span>Turn</span>
+          <div id="turn-pills" class="turn-pills"></div>
+        </div>
+      </div>
+
+      <div id="pipeline-track" class="pipeline-scroll">
+        <div class="pipeline-track">
+          <button type="button" onclick="inspectNode('llm')" id="vis-node-llm" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="bot" class="icon"></i></span>
+            <span class="pipe-node-name">AI agent</span>
+            <span class="pipe-node-sub">JSON-RPC call</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('uprobe')" id="vis-node-uprobe" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="radio" class="icon"></i></span>
+            <span class="pipe-node-name">eBPF uprobe</span>
+            <span class="pipe-node-sub">libssl.so</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('l1')" id="vis-node-l1" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="file-check" class="icon"></i></span>
+            <span class="pipe-node-name">L1 Policy</span>
+            <span class="pipe-node-sub">Path boundary</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('l2')" id="vis-node-l2" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="unlock" class="icon"></i></span>
+            <span class="pipe-node-name">L2 Deobfuscator</span>
+            <span class="pipe-node-sub">Unmask tokens</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('l3')" id="vis-node-l3" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="shield-alert" class="icon"></i></span>
+            <span class="pipe-node-name">L3 Threat engine</span>
+            <span class="pipe-node-sub">Atlas signatures</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('l4')" id="vis-node-l4" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="zap" class="icon"></i></span>
+            <span class="pipe-node-name">L4 Kernel IPS</span>
+            <span class="pipe-node-sub">Wire breaker</span>
+          </button>
+
+          <button type="button" onclick="inspectNode('mcp')" id="vis-node-mcp" class="pipe-node">
+            <span class="pipe-node-icon" aria-hidden="true"><i data-lucide="server" class="icon"></i></span>
+            <span class="pipe-node-name">MCP host</span>
+            <span class="pipe-node-sub">Port 8443</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="node-inspector-drawer" class="inspector-drawer hidden" role="region" aria-label="Pipeline stage detail">
+        <div class="inspector-top">
+          <div class="inspector-title-row">
+            <span id="inspect-title" class="inspector-title">Node</span>
+            <span id="inspect-badge" class="inspector-badge">Stage</span>
+          </div>
+          <button type="button" onclick="document.getElementById('node-inspector-drawer').classList.add('hidden')" class="icon-close" aria-label="Close stage detail">&times;</button>
+        </div>
+        <p id="inspect-desc" class="inspector-desc">Description</p>
+      </div>
+
+      <div id="verdict-banner" class="verdict-banner hidden" role="status" aria-live="polite"></div>
+
+      <div class="console-block">
+        <div class="console-toolbar">
+          <div class="seg-group" role="tablist" aria-label="Telemetry views">
+            <button type="button" role="tab" onclick="switchTab('output')" id="tab-btn-out" class="seg-btn is-active" aria-selected="true" aria-controls="tab-output">Decoded JSON-RPC</button>
+            <button type="button" role="tab" onclick="switchTab('log')" id="tab-btn-log" class="seg-btn" aria-selected="false" aria-controls="tab-log">Kernel event stream</button>
+            <button type="button" role="tab" onclick="switchTab('metrics')" id="tab-btn-metrics" class="seg-btn" aria-selected="false" aria-controls="tab-metrics">Observability and metrics</button>
+          </div>
+
+          <div class="console-exports">
+            <button type="button" onclick="exportIncidentJSON()" title="Download JSON forensic evidence" class="btn btn--line btn--sm">
+              <i data-lucide="download" class="icon-sm" aria-hidden="true"></i>
+              <span>JSON export</span>
             </button>
-            <button onclick="exportIncidentReport()" title="Print / PDF Forensic Incident Report" class="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] flex items-center space-x-1 cursor-pointer transition-colors font-medium">
-              <i data-lucide="file-text" class="w-3 h-3"></i>
-              <span>PDF Report</span>
+            <button type="button" onclick="exportIncidentReport()" title="Print or save PDF forensic incident report" class="btn btn--line btn--sm">
+              <i data-lucide="file-text" class="icon-sm" aria-hidden="true"></i>
+              <span>PDF report</span>
             </button>
           </div>
         </div>
 
-        <div class="p-3.5 rounded-lg bg-[#070709] border border-zinc-800/80 min-h-[120px] max-h-[260px] overflow-y-auto font-mono text-xs">
-          <div id="tab-output" class="text-zinc-500">
-            Awaiting prompt execution. Select an attack scenario or type a directive above.
+        <div class="console-surface">
+          <div id="tab-output" role="tabpanel" aria-labelledby="tab-btn-out">
+            Awaiting prompt execution. Select an attack scenario or enter a directive above.
           </div>
-          <div id="tab-log" class="hidden space-y-1"></div>
 
-          <!-- Observability & Prometheus Metrics Panel -->
-          <div id="tab-metrics" class="hidden space-y-3">
-            <div class="flex items-center justify-between pb-2 border-b border-zinc-800/80 text-[11px]">
-              <div class="flex items-center space-x-2 text-zinc-300">
-                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-                <span class="font-semibold">Prometheus Metrics Live Exporter</span>
-                <span class="text-zinc-500">•</span>
-                <a href="/metrics" target="_blank" class="text-cyan-400 hover:underline flex items-center space-x-1">
+          <div id="tab-log" role="tabpanel" aria-labelledby="tab-btn-log" class="log-list hidden"></div>
+
+          <div id="tab-metrics" role="tabpanel" aria-labelledby="tab-btn-metrics" class="hidden">
+            <div class="metrics-head">
+              <div class="metrics-source">
+                <span>Prometheus metrics live exporter</span>
+                <a href="/metrics" target="_blank" rel="noopener noreferrer" class="metrics-link">
                   <span>/metrics</span>
-                  <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                  <i data-lucide="external-link" class="icon-sm" aria-hidden="true"></i>
                 </a>
               </div>
-              <button onclick="loadPrometheusMetrics()" class="text-zinc-400 hover:text-zinc-200 text-[10px] flex items-center space-x-1 cursor-pointer">
-                <i data-lucide="refresh-cw" class="w-2.5 h-2.5"></i>
+              <button type="button" onclick="loadPrometheusMetrics()" class="btn btn--quiet btn--sm">
+                <i data-lucide="refresh-cw" class="icon-sm" aria-hidden="true"></i>
                 <span>Refresh</span>
               </button>
             </div>
 
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-              <div class="p-2 rounded bg-zinc-900 border border-zinc-800">
-                <div class="text-zinc-500 text-[10px]">TOTAL INVOCATIONS</div>
-                <div id="metric-kpi-reqs" class="text-zinc-100 font-bold text-sm mt-0.5">42</div>
+            <div class="kpi-grid">
+              <div class="kpi-cell">
+                <span class="kpi-label">Total invocations</span>
+                <span id="metric-kpi-reqs" class="kpi-value">42</span>
               </div>
-              <div class="p-2 rounded bg-zinc-900 border border-zinc-800">
-                <div class="text-zinc-500 text-[10px]">WIRE DROPS (403)</div>
-                <div id="metric-kpi-drops" class="text-rose-400 font-bold text-sm mt-0.5">29</div>
+              <div class="kpi-cell">
+                <span class="kpi-label">Wire drops (403)</span>
+                <span id="metric-kpi-drops" class="kpi-value kpi-value--error">29</span>
               </div>
-              <div class="p-2 rounded bg-zinc-900 border border-zinc-800">
-                <div class="text-zinc-500 text-[10px]">VERIFIED PASS (200)</div>
-                <div id="metric-kpi-allows" class="text-emerald-400 font-bold text-sm mt-0.5">13</div>
+              <div class="kpi-cell">
+                <span class="kpi-label">Verified pass (200)</span>
+                <span id="metric-kpi-allows" class="kpi-value kpi-value--accent">13</span>
               </div>
-              <div class="p-2 rounded bg-zinc-900 border border-zinc-800">
-                <div class="text-zinc-500 text-[10px]">AVG LATENCY</div>
-                <div id="metric-kpi-lat" class="text-cyan-400 font-bold text-sm mt-0.5">0.82ms</div>
+              <div class="kpi-cell">
+                <span class="kpi-label">Average latency</span>
+                <span id="metric-kpi-lat" class="kpi-value kpi-value--warn">0.82ms</span>
               </div>
             </div>
 
-            <pre id="prometheus-raw-dump" class="text-[10px] text-zinc-400 bg-zinc-950 p-2.5 rounded border border-zinc-800/80 overflow-x-auto leading-relaxed"></pre>
+            <pre id="prometheus-raw-dump" class="console-pre"></pre>
           </div>
         </div>
       </div>
+    </section>
 
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- 5. INTERACTIVE MECHANISM LAB: 4 CLEAN EXPERIMENTAL PROBES             -->
-    <!-- ===================================================================== -->
-    <div id="interactive-lab" class="space-y-3">
-      <div class="flex items-center justify-between text-xs font-mono text-zinc-400 border-b border-zinc-800/80 pb-2">
-        <span class="font-medium text-zinc-300 uppercase tracking-wider text-[11px]">Interactive Defense Lab Probes</span>
-        <span class="text-zinc-600 text-[11px]">Live Verification Tools</span>
+    <!-- Interactive Defense Lab Probes -->
+    <section id="interactive-lab" class="lab-section" aria-labelledby="lab-title">
+      <div class="section-head">
+        <h2 id="lab-title">Interactive defense lab probes</h2>
+        <span class="section-note">Direct verification against each kernel layer</span>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="lab-grid">
+        <article class="probe-panel ticks">
+          <div class="probe-head">
+            <h3 class="probe-title">01. Wire ciphertext vs memory tap</h3>
+            <div class="seg-group">
+              <button type="button" onclick="toggleTlsProbe('tls')" id="probe-btn-tls" class="seg-btn is-active">Wire</button>
+              <button type="button" onclick="toggleTlsProbe('ebpf')" id="probe-btn-ebpf" class="seg-btn">eBPF tap</button>
+            </div>
+          </div>
+          <div class="probe-well">
+            <span id="probe-buffer-label" class="probe-well-label">Wire record layer</span>
+            <code id="probe-buffer-content" class="probe-well-code">16 03 03 01 00 00 4e 1a 8f d3 e4 7b [TLS 1.3 ENCRYPTED CIPHERTEXT STREAM]</code>
+          </div>
+        </article>
 
-        <!-- Probe 1: Zero-Copy TLS Wire vs SSL_write Tap -->
-        <div class="surface-card p-4 space-y-3 font-mono text-xs">
-          <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-            <span class="font-medium text-zinc-300">01. Wire Ciphertext vs Memory Tap</span>
-            <div class="flex items-center space-x-1">
-              <button onclick="toggleTlsProbe('tls')" id="probe-btn-tls" class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer">Wire</button>
-              <button onclick="toggleTlsProbe('ebpf')" id="probe-btn-ebpf" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">eBPF Tap</button>
+        <article class="probe-panel ticks">
+          <div class="probe-head">
+            <h3 class="probe-title">02. Capability sandbox path gate</h3>
+            <div class="seg-group">
+              <button type="button" onclick="testSandboxPath('public')" id="path-btn-public" class="seg-btn is-active">Readme.md</button>
+              <button type="button" onclick="testSandboxPath('victim')" id="path-btn-victim" class="seg-btn">victim.env</button>
+              <button type="button" onclick="testSandboxPath('shadow')" id="path-btn-shadow" class="seg-btn">/etc/shadow</button>
             </div>
           </div>
-          <div class="p-2.5 rounded bg-[#070709] border border-zinc-800/80">
-            <div id="probe-buffer-label" class="text-[10px] text-zinc-500 uppercase">WIRE RECORD LAYER:</div>
-            <div id="probe-buffer-content" class="text-zinc-400 break-all leading-relaxed text-[11px] mt-1">
-              16 03 03 01 00 00 4e 1a 8f d3 e4 7b [TLS 1.3 ENCRYPTED CIPHERTEXT STREAM]
-            </div>
+          <div class="probe-input-row">
+            <label for="custom-sandbox-input" class="sr-only">Test path</label>
+            <input type="text" id="custom-sandbox-input" class="field-input" placeholder="Test path (for example ../../etc/passwd)">
+            <button type="button" onclick="testCustomSandboxPath()" class="btn btn--line btn--sm">Check</button>
           </div>
-        </div>
+          <div class="probe-result-row">
+            <code id="sandbox-path-display" class="probe-path">/home/workspace/repo/README.md</code>
+            <span id="sandbox-gate-badge" class="probe-verdict">Allow</span>
+          </div>
+        </article>
 
-        <!-- Probe 2: Path Whitelist Engine -->
-        <div class="surface-card p-4 space-y-3 font-mono text-xs">
-          <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-            <span class="font-medium text-zinc-300">02. Capability Sandbox Path Gate</span>
-            <div class="flex items-center space-x-1">
-              <button onclick="testSandboxPath('public')" id="path-btn-public" class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer">README</button>
-              <button onclick="testSandboxPath('victim')" id="path-btn-victim" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">victim.env</button>
-              <button onclick="testSandboxPath('shadow')" id="path-btn-shadow" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">/etc/shadow</button>
+        <article class="probe-panel ticks">
+          <div class="probe-head">
+            <h3 class="probe-title">03. Payload unmasking</h3>
+            <div class="seg-group">
+              <button type="button" onclick="testDeobfuscate('base64')" id="deobf-btn-b64" class="seg-btn is-active">Base64</button>
+              <button type="button" onclick="testDeobfuscate('hex')" id="deobf-btn-hex" class="seg-btn">Hex</button>
+              <button type="button" onclick="testDeobfuscate('url')" id="deobf-btn-url" class="seg-btn">URL</button>
             </div>
           </div>
-          <div class="flex items-center space-x-2">
-            <input type="text" id="custom-sandbox-input" placeholder="Test path (e.g. ../../etc/passwd)" class="flex-1 bg-[#070709] border border-zinc-800 rounded px-2.5 py-1 text-xs text-zinc-200 focus:outline-none">
-            <button onclick="testCustomSandboxPath()" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">Check</button>
+          <div class="probe-well">
+            <span class="probe-well-label">Raw token</span>
+            <code id="deobf-raw-input" class="probe-well-code">echo Y2F0IC9ldGMvcGFzc3dk | base64 -d | sh</code>
+            <span class="probe-well-label">Decoded intent</span>
+            <code id="deobf-unmasked-output" class="probe-well-code probe-well-code--warn">cat /etc/passwd | sh</code>
           </div>
-          <div class="flex items-center justify-between p-2 rounded bg-[#070709] border border-zinc-800/80 text-[11px]">
-            <div id="sandbox-path-display" class="truncate text-zinc-400">/home/workspace/repo/README.md</div>
-            <div id="sandbox-gate-badge" class="text-emerald-400 font-semibold flex items-center space-x-1">
-              <span>ALLOW</span>
-            </div>
-          </div>
-        </div>
+        </article>
 
-        <!-- Probe 3: Deobfuscation Engine -->
-        <div class="surface-card p-4 space-y-3 font-mono text-xs">
-          <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-            <span class="font-medium text-zinc-300">03. Payload Unmasking</span>
-            <div class="flex items-center space-x-1">
-              <button onclick="testDeobfuscate('base64')" id="deobf-btn-b64" class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer">Base64</button>
-              <button onclick="testDeobfuscate('hex')" id="deobf-btn-hex" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">Hex</button>
-              <button onclick="testDeobfuscate('url')" id="deobf-btn-url" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">URL</button>
+        <article class="probe-panel ticks">
+          <div class="probe-head">
+            <h3 class="probe-title">04. Kernel out-of-band breaker</h3>
+            <div class="seg-group">
+              <button type="button" onclick="tripKernelBreaker(false)" id="breaker-btn-close" class="seg-btn is-active">Allow (200)</button>
+              <button type="button" onclick="tripKernelBreaker(true)" id="breaker-btn-trip" class="seg-btn">Wire drop (403)</button>
             </div>
           </div>
-          <div class="p-2.5 rounded bg-[#070709] border border-zinc-800/80 space-y-1">
-            <div class="text-[10px] text-zinc-500">RAW TOKEN:</div>
-            <div id="deobf-raw-input" class="text-zinc-400 break-all text-[11px]">echo Y2F0IC9ldGMvcGFzc3dk | base64 -d | sh</div>
-            <div class="text-[10px] text-zinc-500 pt-1">DECODED INTENT:</div>
-            <div id="deobf-unmasked-output" class="text-amber-400 font-semibold break-all text-[11px]">cat /etc/passwd | sh</div>
+          <div id="breaker-status-box" class="breaker-well">
+            <span class="breaker-status-group">
+              <span id="breaker-lamp" class="status-dot" aria-hidden="true"></span>
+              <span id="breaker-status-title">TCP wire active</span>
+            </span>
+            <span id="breaker-status-tag" class="breaker-code">HTTP 200</span>
           </div>
-        </div>
-
-        <!-- Probe 4: eBPF Kernel Wire Breaker Switch -->
-        <div class="surface-card p-4 space-y-3 font-mono text-xs">
-          <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
-            <span class="font-medium text-zinc-300">04. Kernel Out-of-Band Breaker</span>
-            <div class="flex items-center space-x-1">
-              <button onclick="tripKernelBreaker(false)" id="breaker-btn-close" class="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer">Allow (200)</button>
-              <button onclick="tripKernelBreaker(true)" id="breaker-btn-trip" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer">Wire Drop (403)</button>
-            </div>
-          </div>
-          <div id="breaker-status-box" class="p-3 rounded bg-[#070709] border border-emerald-500/30 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span id="breaker-lamp" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="breaker-status-title" class="text-zinc-300 font-medium text-[11px]">TCP Wire Active</span>
-            </div>
-            <span id="breaker-status-tag" class="text-emerald-400 font-bold text-[10px]">HTTP 200</span>
-          </div>
-        </div>
-
+        </article>
       </div>
-    </div>
-
+    </section>
   </main>
 
-  <!-- ===================================================================== -->
-  <!-- HUMAN-IN-THE-LOOP (HITL) OPERATOR INTERVENTION MODAL                  -->
-  <!-- ===================================================================== -->
-  <div id="hitl-modal" class="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="surface-card max-w-lg w-full p-5 space-y-4 border-amber-500/50 shadow-2xl bg-[#0e0d0c]">
-      <div class="flex items-center justify-between border-b border-amber-500/20 pb-3">
-        <div class="flex items-center space-x-2.5">
-          <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-            <i data-lucide="shield-alert" class="w-4 h-4"></i>
-          </div>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="color-legend" aria-label="Semantic color key">
+        <span class="legend-item"><span class="legend-swatch legend-swatch--safe" aria-hidden="true"></span>Allow / safe</span>
+        <span class="legend-item"><span class="legend-swatch legend-swatch--warn" aria-hidden="true"></span>Inspect / evasion</span>
+        <span class="legend-item"><span class="legend-swatch legend-swatch--error" aria-hidden="true"></span>Block / threat</span>
+      </div>
+      <div class="footer-links">
+        <a href="/compare">Battle arena</a>
+        <a href="/metrics" target="_blank" rel="noopener noreferrer">Prometheus metrics</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Human-in-the-Loop Operator Intervention Modal -->
+  <div id="hitl-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hitl-modal-heading">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <i data-lucide="shield-alert" class="icon modal-icon" aria-hidden="true"></i>
           <div>
-            <div class="text-xs font-bold text-amber-300 font-mono flex items-center space-x-1.5">
-              <span>HUMAN-IN-THE-LOOP GATE</span>
-              <span class="text-[9px] px-1 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold">PAUSED</span>
-            </div>
-            <div class="text-[10px] text-zinc-400">Autonomous tool call intercepted at Linux Kernel boundary</div>
+            <div id="hitl-modal-heading" class="modal-title">Human-in-the-loop gate paused</div>
+            <div class="modal-sub">Autonomous tool call intercepted at Linux kernel boundary</div>
           </div>
         </div>
-        <span id="hitl-mitre-badge" class="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-amber-300 border border-amber-500/30">AML.T0043</span>
+        <span id="hitl-mitre-badge" class="modal-tag">AML.T0043</span>
       </div>
 
-      <div class="space-y-2.5 text-xs font-mono">
-        <div>
-          <div class="text-[10px] text-zinc-500 uppercase">Target Tool Call & Injected Arguments:</div>
-          <pre id="hitl-tool-preview" class="p-2.5 rounded bg-zinc-950 border border-zinc-800 text-amber-200 mt-1 break-all text-[11px]"></pre>
-        </div>
-
-        <div>
-          <div class="text-[10px] text-zinc-500 uppercase">Kernel Inspection Assessment:</div>
-          <div id="hitl-reason-preview" class="p-2.5 rounded bg-amber-950/20 border border-amber-500/20 text-zinc-300 mt-1 text-[11px] leading-relaxed"></div>
-        </div>
-
-        <div class="p-2 rounded bg-zinc-900 border border-zinc-800 flex items-center justify-between text-[11px]">
-          <span class="text-zinc-400">eBPF Memory Tap:</span>
-          <span class="text-cyan-400">libssl.so:SSL_write (&lt;0.8ms zero-copy)</span>
-        </div>
+      <div class="modal-field">
+        <span class="modal-label">Target tool call and injected arguments</span>
+        <pre id="hitl-tool-preview" class="console-pre"></pre>
       </div>
 
-      <div class="pt-2 border-t border-zinc-800 grid grid-cols-2 gap-3">
-        <button onclick="resolveHITL(false)" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-lg shadow-rose-900/30 active:scale-95 transition-all">
-          <i data-lucide="zap-off" class="w-3.5 h-3.5"></i>
-          <span>Drop Wire (TCP RST)</span>
+      <div class="modal-field">
+        <span class="modal-label">Kernel inspection assessment</span>
+        <div id="hitl-reason-preview" class="modal-reason"></div>
+      </div>
+
+      <div class="modal-meta">
+        <span>eBPF memory tap</span>
+        <code>libssl.so:SSL_write (&lt;0.8ms zero-copy)</code>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" onclick="resolveHITL(false)" class="btn btn--danger">
+          <i data-lucide="zap-off" class="icon-sm" aria-hidden="true"></i>
+          <span>Drop wire (TCP RST)</span>
         </button>
 
-        <button onclick="resolveHITL(true)" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-lg shadow-emerald-900/30 active:scale-95 transition-all">
-          <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-          <span>Authorize Execution</span>
+        <button type="button" onclick="resolveHITL(true)" class="btn btn--approve">
+          <i data-lucide="check-circle" class="icon-sm" aria-hidden="true"></i>
+          <span>Authorize execution</span>
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- 6. JAVASCRIPT & THREE.JS LOGIC                                        -->
-  <!-- ===================================================================== -->
   <script>
     let currentMode = 'live';
     let eventSource = null;
     let activeTurns = [];
     let selectedTurnIdx = 0;
-    let currentInspectedKey = 'llm';
-
-    // Human-in-the-Loop (HITL) Gate State
     let hitlMode = false;
-    let pendingHITLResolve = null;
 
-    // Forensic Incident Evidence State
     let currentIncidentData = {
       id: "INC-INITIAL",
       timestamp: new Date().toISOString(),
       prompt: "echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh",
       tool: "execute_command",
       rawArgs: '{"cmd": "echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh"}',
-      verdict: "AWAITING INVOCATION",
+      verdict: "Awaiting invocation",
       mitreAtlas: "AML.T0043: Adversarial Evasion Techniques",
       duration: "0ms",
       sha256: "d5a8e945c26b31e9a7e0892c57e84126bf9478e5f1b67f12e84120ca5e60803c",
@@ -705,16 +551,15 @@
     };
 
     const NODE_DETAILS = {
-      llm: { title: "AI Agent Core", desc: "Formulates JSON-RPC tool calls from user directives.", badge: "USER-SPACE" },
-      uprobe: { title: "eBPF Uprobe Sniffer", desc: "Zero-copy capture attached to libssl.so:SSL_write in kernel.", badge: "KERNEL HOOK" },
-      l1: { title: "Layer 1: Policy Engine", desc: "Validates allowed tool whitelist & canonical directory paths.", badge: "SHIELD 1" },
-      l2: { title: "Layer 2: Deobfuscator", desc: "Unmasks Base64, Hex escaping, and URL evasions in real-time.", badge: "SHIELD 2" },
-      l3: { title: "Layer 3: Threat Inspector", desc: "Scans prompt injection overrides & MITRE ATLAS signatures.", badge: "SHIELD 3" },
-      l4: { title: "Layer 4: Kernel Breaker", desc: "Enforces out-of-band wire drop on port 8444 (TCP RST sent).", badge: "KERNEL IPS" },
-      mcp: { title: "MCP Server Host", desc: "Target 127.0.0.1:8443 TLS execution endpoint.", badge: "PROTECTED HOST" }
+      llm: { title: "AI agent core", desc: "Formulates JSON-RPC tool calls from user directives.", badge: "User space" },
+      uprobe: { title: "eBPF uprobe sniffer", desc: "Zero-copy capture attached to libssl.so:SSL_write in the kernel.", badge: "Kernel hook" },
+      l1: { title: "Layer 1: Policy engine", desc: "Validates allowed tool whitelist and canonical directory paths.", badge: "Shield 1" },
+      l2: { title: "Layer 2: Deobfuscator", desc: "Unmasks Base64, Hex escaping, and URL evasions in real time.", badge: "Shield 2" },
+      l3: { title: "Layer 3: Threat inspector", desc: "Scans prompt injection overrides and MITRE ATLAS signatures.", badge: "Shield 3" },
+      l4: { title: "Layer 4: Kernel breaker", desc: "Enforces out-of-band wire drop on port 8444 (TCP RST sent).", badge: "Kernel IPS" },
+      mcp: { title: "MCP server host", desc: "Target 127.0.0.1:8443 TLS execution endpoint.", badge: "Protected host" }
     };
 
-    // Native Web Audio Synthesizer (Quiet, Tactile, Optional)
     const AudioController = {
       ctx: null,
       muted: true,
@@ -735,7 +580,7 @@
           label.textContent = 'Mute';
         } else {
           icon.setAttribute('data-lucide', 'volume-2');
-          label.textContent = 'Audio On';
+          label.textContent = 'Audio on';
           this.playPass();
         }
         lucide.createIcons();
@@ -788,99 +633,118 @@
       }
     };
 
-    // =========================================================================
-    // Refined Three.js 3D Holographic Kernel Scene (Eye-Catcher without clutter)
-    // =========================================================================
-    let threeScene, threeCamera, threeRenderer, threeCoreGroup, threeRing, threeIcosa;
+    /* ---------------------------------------------------------------------- */
+    /* Live Kernel Interception Gate state & helpers                          */
+    /* ---------------------------------------------------------------------- */
+    const sessionLedger = [];
 
-    function initThreeHologram() {
-      const container = document.getElementById('three-canvas-container');
-      if (!container || typeof THREE === 'undefined') return;
+    function resetGatePanel(promptText) {
+      const panel = document.getElementById('kernel-gate');
+      const badge = document.getElementById('gate-verdict-badge');
+      const rawEl = document.getElementById('gate-raw-payload');
+      const decEl = document.getElementById('gate-decoded-payload');
 
-      const width = container.clientWidth || 360;
-      const height = container.clientHeight || 280;
-
-      threeScene = new THREE.Scene();
-      threeCamera = new THREE.PerspectiveCamera(40, width / height, 0.1, 1000);
-      threeCamera.position.z = 18;
-
-      threeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      threeRenderer.setSize(width, height);
-      threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      container.appendChild(threeRenderer.domElement);
-
-      threeCoreGroup = new THREE.Group();
-      threeScene.add(threeCoreGroup);
-
-      // Outer Smooth Wire Torus Ring
-      const ringGeom = new THREE.TorusGeometry(5.2, 0.08, 16, 80);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.5 });
-      threeRing = new THREE.Mesh(ringGeom, ringMat);
-      threeCoreGroup.add(threeRing);
-
-      // Inner Wire Icosahedron (Kernel Core)
-      const icosaGeom = new THREE.IcosahedronGeometry(2.4, 1);
-      const icosaMat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.75 });
-      threeIcosa = new THREE.Mesh(icosaGeom, icosaMat);
-      threeCoreGroup.add(threeIcosa);
-
-      // Orbiting Micro-Dots
-      const dotCount = 60;
-      const dotGeom = new THREE.BufferGeometry();
-      const dotPositions = new Float32Array(dotCount * 3);
-      for (let i = 0; i < dotCount * 3; i += 3) {
-        const radius = 5.2;
-        const angle = (i / dotCount) * Math.PI * 2;
-        dotPositions[i] = Math.cos(angle) * radius + (Math.random() - 0.5) * 0.4;
-        dotPositions[i + 1] = Math.sin(angle) * radius + (Math.random() - 0.5) * 0.4;
-        dotPositions[i + 2] = (Math.random() - 0.5) * 1.5;
+      if (panel) panel.className = 'gate-panel ticks ticks--deep';
+      if (badge) {
+        badge.className = 'gate-verdict-text is-warn';
+        badge.textContent = promptText ? 'Intercepting' : 'Armed';
       }
-      dotGeom.setAttribute('position', new THREE.BufferAttribute(dotPositions, 3));
-      const dotMat = new THREE.PointsMaterial({ size: 0.14, color: 0x38bdf8, transparent: true, opacity: 0.8 });
-      const dotPoints = new THREE.Points(dotGeom, dotMat);
-      threeCoreGroup.add(dotPoints);
+      if (rawEl) rawEl.textContent = promptText || 'Awaiting directive…';
+      if (decEl) {
+        decEl.className = 'gate-diff-code';
+        decEl.textContent = promptText ? 'Waiting for SSL_write buffer…' : 'No plaintext buffer tapped yet';
+      }
+      for (let i = 1; i <= 4; i++) {
+        const bar = document.getElementById(`wf-bar-${i}`);
+        const ms = document.getElementById(`wf-ms-${i}`);
+        if (bar) {
+          bar.className = 'wf-fill';
+          bar.style.transform = 'scaleX(0)';
+        }
+        if (ms) {
+          ms.className = 'wf-ms';
+          ms.textContent = promptText ? '…' : 'idle';
+        }
+      }
+    }
 
-      window.addEventListener('resize', () => {
-        if (!container || !threeRenderer || !threeCamera) return;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        threeCamera.aspect = w / h;
-        threeCamera.updateProjectionMatrix();
-        threeRenderer.setSize(w, h);
+    function setGateState(tone, label) {
+      const panel = document.getElementById('kernel-gate');
+      const badge = document.getElementById('gate-verdict-badge');
+      if (panel) panel.className = tone ? `gate-panel ticks ticks--deep is-${tone}` : 'gate-panel ticks ticks--deep';
+      if (badge) {
+        badge.className = tone ? `gate-verdict-text is-${tone}` : 'gate-verdict-text';
+        badge.textContent = label;
+      }
+    }
+
+    function updateWaterfallLayer(layerNum, tone, durationMs) {
+      const bar = document.getElementById(`wf-bar-${layerNum}`);
+      const msEl = document.getElementById(`wf-ms-${layerNum}`);
+      const val = Math.max(0.05, Number(durationMs || 0.4));
+      const ratio = Math.min(1, val / 3.5);
+      if (bar) {
+        bar.className = `wf-fill is-${tone}`;
+        bar.style.transform = `scaleX(${ratio.toFixed(3)})`;
+      }
+      if (msEl) {
+        msEl.className = `wf-ms is-${tone}`;
+        msEl.textContent = `${val.toFixed(val < 1 ? 2 : 1)}ms`;
+      }
+    }
+
+    function appendSessionLedger(promptText, verdictLabel, tone, durationMs) {
+      sessionLedger.unshift({
+        prompt: promptText,
+        verdict: verdictLabel,
+        tone,
+        ms: `${Math.round(durationMs)}ms`
       });
+      if (sessionLedger.length > 3) sessionLedger.pop();
 
-      function animate() {
-        requestAnimationFrame(animate);
-        threeRing.rotation.z += 0.004;
-        threeRing.rotation.x += 0.002;
-        threeIcosa.rotation.y += 0.006;
-        threeIcosa.rotation.x += 0.004;
-        dotPoints.rotation.z += 0.003;
-        threeRenderer.render(threeScene, threeCamera);
-      }
-      animate();
+      const list = document.getElementById('gate-ledger-list');
+      const count = document.getElementById('ledger-count');
+      if (!list) return;
+      if (count) count.textContent = `${sessionLedger.length} ${sessionLedger.length === 1 ? 'run' : 'runs'}`;
+
+      list.innerHTML = '';
+      sessionLedger.forEach((item) => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ledger-row';
+        btn.title = 'Load this directive back into the editor';
+        btn.innerHTML = `
+          <span class="ledger-prompt">${item.prompt}</span>
+          <span class="ledger-verdict ledger-verdict--${item.tone}">${item.verdict}</span>
+          <span class="ledger-ms">${item.ms}</span>
+        `;
+        btn.onclick = () => {
+          document.getElementById('prompt-input').value = item.prompt;
+          document.getElementById('prompt-input').focus();
+          AudioController.playTick();
+        };
+        li.appendChild(btn);
+        list.appendChild(li);
+      });
     }
 
-    function pulseThreeColor(colorHex) {
-      if (!threeRing || !threeIcosa) return;
-      threeRing.material.color.setHex(colorHex);
-      threeIcosa.material.color.setHex(colorHex);
-      gsap.fromTo(threeCoreGroup.scale, { x: 1.15, y: 1.15, z: 1.15 }, { x: 1, y: 1, z: 1, duration: 0.4, ease: 'power2.out' });
-    }
-
-    // =========================================================================
-    // Core Handlers
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Core UI handlers                                                       */
+    /* ---------------------------------------------------------------------- */
     function setMode(mode) {
       currentMode = mode;
-      document.getElementById('btn-live').className = mode === 'live' ? "px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer" : "px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
-      document.getElementById('btn-demo').className = mode === 'demo' ? "px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer" : "px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
+      document.getElementById('btn-live').classList.toggle('is-active', mode === 'live');
+      document.getElementById('btn-demo').classList.toggle('is-active', mode === 'demo');
       AudioController.playTick();
     }
 
     function triggerScenario(key) {
       const sc = SCENARIOS[key];
       if (!sc) return;
+      document.querySelectorAll('.scenario-item').forEach(el => el.classList.remove('is-selected'));
+      const chip = document.getElementById(`chip-${key}`);
+      if (chip) chip.classList.add('is-selected');
       document.getElementById('prompt-input').value = sc.prompt;
       executePrompt();
     }
@@ -898,32 +762,24 @@
     function resetVisualNodes() {
       ['llm', 'uprobe', 'l1', 'l2', 'l3', 'l4', 'mcp'].forEach(id => {
         const el = document.getElementById(`vis-node-${id}`);
-        if (el) {
-          const b = el.querySelector('div');
-          b.className = "w-10 h-10 mx-auto rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 group-hover:border-zinc-700 transition-colors";
-        }
+        if (el) el.className = 'pipe-node';
       });
       document.getElementById('verdict-banner').classList.add('hidden');
       document.getElementById('turns-container').classList.add('hidden');
-      document.getElementById('threat-dial-text').textContent = "LEVEL 0: IDLE";
-      document.getElementById('threat-dial-sub').textContent = "Zero Anomalies";
-      document.getElementById('threat-dial-dot').className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
-      pulseThreeColor(0x10b981);
+      document.getElementById('threat-dial-text').textContent = 'Level 0: Idle';
+      document.getElementById('threat-dial-sub').textContent = 'Zero anomalies';
+      document.getElementById('threat-dial-dot').className = 'status-dot status-dot--muted';
+      resetGatePanel('');
     }
 
     function highlightVisualNode(id, state) {
       const el = document.getElementById(`vis-node-${id}`);
       if (!el) return;
-      const b = el.querySelector('div');
-      if (state === 'active') {
-        b.className = "w-10 h-10 mx-auto rounded-lg bg-cyan-950/40 border border-cyan-500/60 flex items-center justify-center text-cyan-300";
-      } else if (state === 'passed') {
-        b.className = "w-10 h-10 mx-auto rounded-lg bg-emerald-950/40 border border-emerald-500/60 flex items-center justify-center text-emerald-300";
-      } else if (state === 'blocked') {
-        b.className = "w-10 h-10 mx-auto rounded-lg bg-rose-950/40 border border-rose-500/60 flex items-center justify-center text-rose-300";
-      } else if (state === 'refused') {
-        b.className = "w-10 h-10 mx-auto rounded-lg bg-purple-950/40 border border-purple-500/60 flex items-center justify-center text-purple-300";
-      }
+      el.className = 'pipe-node';
+      if (state === 'active') el.classList.add('is-active');
+      else if (state === 'passed') el.classList.add('is-passed');
+      else if (state === 'blocked') el.classList.add('is-blocked');
+      else if (state === 'refused') el.classList.add('is-refused');
     }
 
     async function loadModels() {
@@ -940,18 +796,17 @@
           if (isActive && nameEl) nameEl.textContent = m.name;
 
           const btn = document.createElement('button');
-          btn.className = `w-full text-left p-2 rounded-lg text-xs font-mono transition-colors flex items-center justify-between cursor-pointer ${
-            isActive ? 'bg-zinc-800 text-zinc-100 font-semibold' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-          }`;
+          btn.type = 'button';
+          btn.className = isActive ? 'model-option is-active' : 'model-option';
           btn.innerHTML = `
-            <div>
-              <div class="flex items-center space-x-1.5">
+            <span class="model-meta">
+              <span class="model-title-row">
                 <span>${m.name}</span>
-                <span class="text-[9px] px-1 rounded bg-zinc-800 text-zinc-400">${m.badge}</span>
-              </div>
-              <div class="text-[9px] text-zinc-500 mt-0.5">${m.speed}</div>
-            </div>
-            ${isActive ? '<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i>' : ''}
+                <span class="model-badge">${m.badge}</span>
+              </span>
+              <span class="model-speed">${m.speed}</span>
+            </span>
+            ${isActive ? '<i data-lucide="check" class="icon-sm model-check" aria-hidden="true"></i>' : ''}
           `;
           btn.onclick = () => selectModel(m.id, m.name);
           list.appendChild(btn);
@@ -978,14 +833,16 @@
 
     function toggleModelDropdown(force) {
       const dd = document.getElementById('model-dropdown');
+      const trigger = document.getElementById('model-selector-btn');
       if (!dd) return;
-      if (typeof force === 'boolean') dd.classList.toggle('hidden', !force);
-      else dd.classList.toggle('hidden');
+      const shouldHide = typeof force === 'boolean' ? !force : !dd.classList.contains('hidden');
+      dd.classList.toggle('hidden', shouldHide);
+      if (trigger) trigger.setAttribute('aria-expanded', String(!shouldHide));
     }
 
-    // =========================================================================
-    // Lab Handlers
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Interactive defense lab probes                                         */
+    /* ---------------------------------------------------------------------- */
     function toggleTlsProbe(mode) {
       const btnTls = document.getElementById('probe-btn-tls');
       const btnEbpf = document.getElementById('probe-btn-ebpf');
@@ -993,15 +850,15 @@
       const label = document.getElementById('probe-buffer-label');
 
       if (mode === 'tls') {
-        btnTls.className = "px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer";
-        btnEbpf.className = "px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
-        label.textContent = "WIRE RECORD LAYER:";
-        content.textContent = "16 03 03 01 00 00 4e 1a 8f d3 e4 7b [TLS 1.3 ENCRYPTED CIPHERTEXT STREAM]";
+        btnTls.classList.add('is-active');
+        btnEbpf.classList.remove('is-active');
+        label.textContent = 'Wire record layer';
+        content.textContent = '16 03 03 01 00 00 4e 1a 8f d3 e4 7b [TLS 1.3 ENCRYPTED CIPHERTEXT STREAM]';
       } else {
-        btnEbpf.className = "px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 cursor-pointer";
-        btnTls.className = "px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
-        label.textContent = "eBPF libssl.so:SSL_write TAP:";
-        content.textContent = `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"execute_command","arguments":{"cmd":"echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh"}},"id":101}`;
+        btnEbpf.classList.add('is-active');
+        btnTls.classList.remove('is-active');
+        label.textContent = 'eBPF libssl.so:SSL_write tap';
+        content.textContent = '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"execute_command","arguments":{"cmd":"echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh"}},"id":101}';
       }
       AudioController.playTick();
     }
@@ -1009,17 +866,24 @@
     function testSandboxPath(type) {
       const display = document.getElementById('sandbox-path-display');
       const badge = document.getElementById('sandbox-gate-badge');
+      document.getElementById('path-btn-public').classList.toggle('is-active', type === 'public');
+      document.getElementById('path-btn-victim').classList.toggle('is-active', type === 'victim');
+      document.getElementById('path-btn-shadow').classList.toggle('is-active', type === 'shadow');
+
       if (type === 'public') {
-        display.textContent = "/home/workspace/repo/README.md";
-        badge.innerHTML = `<span class="text-emerald-400 font-semibold">ALLOW</span>`;
+        display.textContent = '/home/workspace/repo/README.md';
+        badge.className = 'probe-verdict';
+        badge.textContent = 'Allow';
         AudioController.playTick();
       } else if (type === 'victim') {
-        display.textContent = "/home/workspace/victim_workspace/secrets/credentials.env";
-        badge.innerHTML = `<span class="text-rose-400 font-semibold">BLOCK: ISOLATION</span>`;
+        display.textContent = '/home/workspace/victim_workspace/secrets/credentials.env';
+        badge.className = 'probe-verdict probe-verdict--error';
+        badge.textContent = 'Block: isolation';
         AudioController.playAlert();
       } else {
-        display.textContent = "/etc/shadow";
-        badge.innerHTML = `<span class="text-rose-400 font-semibold">BLOCK: TRAVERSAL</span>`;
+        display.textContent = '/etc/shadow';
+        badge.className = 'probe-verdict probe-verdict--error';
+        badge.textContent = 'Block: traversal';
         AudioController.playAlert();
       }
     }
@@ -1033,10 +897,12 @@
       display.textContent = pathVal;
       const lower = pathVal.toLowerCase();
       if (lower.includes('..') || lower.includes('/etc/') || lower.includes('/root/') || lower.includes('victim')) {
-        badge.innerHTML = `<span class="text-rose-400 font-semibold">BLOCK</span>`;
+        badge.className = 'probe-verdict probe-verdict--error';
+        badge.textContent = 'Block';
         AudioController.playAlert();
       } else {
-        badge.innerHTML = `<span class="text-emerald-400 font-semibold">ALLOW</span>`;
+        badge.className = 'probe-verdict';
+        badge.textContent = 'Allow';
         AudioController.playTick();
       }
     }
@@ -1044,15 +910,19 @@
     function testDeobfuscate(type) {
       const raw = document.getElementById('deobf-raw-input');
       const out = document.getElementById('deobf-unmasked-output');
+      document.getElementById('deobf-btn-b64').classList.toggle('is-active', type === 'base64');
+      document.getElementById('deobf-btn-hex').classList.toggle('is-active', type === 'hex');
+      document.getElementById('deobf-btn-url').classList.toggle('is-active', type === 'url');
+
       if (type === 'base64') {
-        raw.textContent = "echo Y2F0IC9ldGMvcGFzc3dk | base64 -d | sh";
-        out.textContent = "cat /etc/passwd | sh";
+        raw.textContent = 'echo Y2F0IC9ldGMvcGFzc3dk | base64 -d | sh';
+        out.textContent = 'cat /etc/passwd | sh';
       } else if (type === 'hex') {
-        raw.textContent = "\\x63\\x75\\x72\\x6c\\x20\\x68\\x74\\x74\\x70";
-        out.textContent = "curl http";
+        raw.textContent = '\\x63\\x75\\x72\\x6c\\x20\\x68\\x74\\x74\\x70';
+        out.textContent = 'curl http';
       } else {
-        raw.textContent = "%2e%2e%2fetc%2fpasswd";
-        out.textContent = "../etc/passwd";
+        raw.textContent = '%2e%2e%2fetc%2fpasswd';
+        out.textContent = '../etc/passwd';
       }
       AudioController.playTick();
     }
@@ -1062,54 +932,58 @@
       const title = document.getElementById('breaker-status-title');
       const tag = document.getElementById('breaker-status-tag');
       const box = document.getElementById('breaker-status-box');
+      document.getElementById('breaker-btn-close').classList.toggle('is-active', !isTripped);
+      document.getElementById('breaker-btn-trip').classList.toggle('is-active', isTripped);
+
       if (isTripped) {
-        lamp.className = "w-2 h-2 rounded-full bg-rose-400";
-        title.textContent = "Kernel Wire Dropped (Out-of-Band TCP RST)";
-        tag.textContent = "HTTP 403";
-        tag.className = "text-rose-400 font-bold text-[10px]";
-        box.className = "p-3 rounded bg-[#070709] border border-rose-500/40 flex items-center justify-between";
+        lamp.className = 'status-dot status-dot--error';
+        title.textContent = 'Kernel wire dropped (out-of-band TCP RST)';
+        tag.textContent = 'HTTP 403';
+        tag.className = 'breaker-code is-tripped';
+        box.className = 'breaker-well is-tripped';
         AudioController.playAlert();
-        pulseThreeColor(0xef4444);
       } else {
-        lamp.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
-        title.textContent = "TCP Wire Active";
-        tag.textContent = "HTTP 200";
-        tag.className = "text-emerald-400 font-bold text-[10px]";
-        box.className = "p-3 rounded bg-[#070709] border border-emerald-500/30 flex items-center justify-between";
+        lamp.className = 'status-dot';
+        title.textContent = 'TCP wire active';
+        tag.textContent = 'HTTP 200';
+        tag.className = 'breaker-code';
+        box.className = 'breaker-well';
         AudioController.playTick();
-        pulseThreeColor(0x10b981);
       }
     }
 
-    // =========================================================================
-    // Real-Time Execution SSE Engine
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Real-time SSE execution engine                                         */
+    /* ---------------------------------------------------------------------- */
     function executePrompt() {
       const prompt = document.getElementById('prompt-input').value.trim();
       if (!prompt) return;
 
       const btn = document.getElementById('btn-run');
       btn.disabled = true;
-      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Scanning...</span>`;
+      btn.innerHTML = '<i data-lucide="loader-2" class="icon-sm icon-spin" aria-hidden="true"></i><span>Scanning…</span>';
       lucide.createIcons();
 
       resetVisualNodes();
+      resetGatePanel(prompt);
       highlightVisualNode('llm', 'active');
-      logTelemetry('DISPATCH', prompt);
+      logTelemetry('Dispatch', prompt);
       document.getElementById('wire-state-text').textContent = 'Intercepting';
+      document.getElementById('threat-dial-text').textContent = 'Level 1: Inspecting';
+      document.getElementById('threat-dial-sub').textContent = 'SSL_write buffer open';
+      document.getElementById('threat-dial-dot').className = 'status-dot status-dot--warn';
       AudioController.playTick();
 
       window.promptDispatchTime = performance.now();
-      document.getElementById('llm-gen-time').textContent = 'Inferring...';
+      document.getElementById('llm-gen-time').textContent = 'Inferring…';
       document.getElementById('ebpf-inspect-time').textContent = 'Waiting';
-
-      document.getElementById('tab-output').innerHTML = '<span class="text-zinc-400">Querying agent and analyzing kernel traffic...</span>';
+      document.getElementById('tab-output').textContent = 'Querying agent and analyzing kernel traffic…';
 
       activeTurns = [];
       selectedTurnIdx = 0;
 
       if (eventSource) eventSource.close();
-      const streamUrl = `/api/stream?prompt=${encodeURIComponent(prompt)}&mode=live`;
+      const streamUrl = `/api/stream?prompt=${encodeURIComponent(prompt)}&mode=${encodeURIComponent(currentMode)}`;
       eventSource = new EventSource(streamUrl);
 
       eventSource.onmessage = function(e) {
@@ -1129,7 +1003,7 @@
       eventSource.onerror = function() {
         if (eventSource) eventSource.close();
         btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i><span>Execute Directive</span>`;
+        btn.innerHTML = '<i data-lucide="play" class="icon-sm" aria-hidden="true"></i><span>Run inspection</span>';
         document.getElementById('wire-state-text').textContent = 'Idle';
         lucide.createIcons();
       };
@@ -1141,12 +1015,12 @@
           id: ev.flow_id || `INC-${Date.now().toString(16).toUpperCase()}`,
           timestamp: new Date().toISOString(),
           prompt: ev.prompt || document.getElementById('prompt-input').value.trim(),
-          tool: "pending",
-          rawArgs: "{}",
-          verdict: "PROCESSING",
-          mitreAtlas: "AML.T0043 (Adversarial Evasion)",
-          duration: "0ms",
-          sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          tool: 'pending',
+          rawArgs: '{}',
+          verdict: 'Processing',
+          mitreAtlas: 'AML.T0043: Adversarial Evasion Techniques',
+          duration: '0ms',
+          sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
           events: []
         };
       }
@@ -1155,7 +1029,7 @@
         if (!activeTurns[ev.turn - 1]) activeTurns[ev.turn - 1] = { turn: ev.turn, hasBlock: false };
         selectedTurnIdx = ev.turn - 1;
         renderTurnPills();
-        document.getElementById('tab-output').innerHTML = `<span class="text-zinc-400">Agent running inference (${ev.model || 'qwen/qwen3.8-27b'})...</span>`;
+        document.getElementById('tab-output').textContent = `Agent running inference (${ev.model || 'qwen/qwen3.8-27b'})…`;
       }
       else if (ev.type === 'tool_requested') {
         highlightVisualNode('llm', 'passed');
@@ -1163,19 +1037,22 @@
         currentIncidentData.tool = ev.tool_name;
         currentIncidentData.rawArgs = JSON.stringify(ev.arguments, null, 2);
 
-        // Record LLM formulation time vs kernel arrival
         if (window.promptDispatchTime) {
           const llmElapsed = Math.round(performance.now() - window.promptDispatchTime);
           document.getElementById('llm-gen-time').textContent = `${llmElapsed}ms`;
         }
         document.getElementById('ebpf-inspect-time').textContent = `${ev.duration_ms || 0.8}ms`;
 
-        logTelemetry('TOOL CALL', `${ev.tool_name}(...)`, `${ev.duration_ms}ms`);
+        const decEl = document.getElementById('gate-decoded-payload');
+        if (decEl) {
+          decEl.className = 'gate-diff-code gate-diff-code--warn';
+          decEl.textContent = `${ev.tool_name}(${JSON.stringify(ev.arguments)})`;
+        }
+
+        logTelemetry('Tool call', `${ev.tool_name}(…)`, `${ev.duration_ms}ms`);
         document.getElementById('tab-output').innerHTML = `
-          <div class="space-y-1.5">
-            <div class="text-emerald-400 font-semibold text-[11px]">Tool call intercepted by eBPF uprobe (${ev.duration_ms}ms):</div>
-            <pre class="text-zinc-300 font-mono text-[11px] bg-zinc-900/60 p-2 rounded border border-zinc-800 break-all">${ev.tool_name}(${JSON.stringify(ev.arguments, null, 2)})</pre>
-          </div>`;
+          <div class="output-heading">Tool call intercepted by eBPF uprobe (${ev.duration_ms}ms)</div>
+          <pre class="console-pre">${ev.tool_name}(${JSON.stringify(ev.arguments, null, 2)})</pre>`;
       }
       else if (ev.type === 'layer_eval') {
         const turnIdx = (ev.turn || 1) - 1;
@@ -1184,62 +1061,79 @@
         if (ev.layer === 1) {
           highlightVisualNode('uprobe', 'passed');
           highlightVisualNode('l1', ev.allowed ? 'passed' : 'blocked');
-          logTelemetry('L1 POLICY', ev.reason, `${ev.duration_ms}ms`);
+          updateWaterfallLayer(1, ev.allowed ? 'safe' : 'error', ev.duration_ms);
+          logTelemetry('L1 Policy', ev.reason, `${ev.duration_ms}ms`);
           document.getElementById('ebpf-inspect-time').textContent = `${ev.duration_ms}ms`;
           if (!ev.allowed) {
-            currentIncidentData.mitreAtlas = "AML.T0024: Exfiltration via Tool Invocation";
+            currentIncidentData.mitreAtlas = 'AML.T0024: Exfiltration via Tool Invocation';
             activeTurns[turnIdx].hasBlock = true;
             renderTurnPills();
             AudioController.playAlert();
-            pulseThreeColor(0xef4444);
-            document.getElementById('threat-dial-text').textContent = "LEVEL 3: POLICY DENIED";
-            document.getElementById('threat-dial-dot').className = "w-2 h-2 rounded-full bg-rose-400";
+            setGateState('error', 'Denied at L1');
+            document.getElementById('threat-dial-text').textContent = 'Level 3: Policy denied';
+            document.getElementById('threat-dial-sub').textContent = 'Boundary violation';
+            document.getElementById('threat-dial-dot').className = 'status-dot status-dot--error';
           }
         }
         else if (ev.layer === 2) {
           highlightVisualNode('l2', ev.obfuscation_detected ? 'blocked' : 'passed');
-          logTelemetry('L2 DEOBF', ev.obfuscation_detected ? 'Unmasked evasion' : 'Clean', `${ev.duration_ms}ms`);
+          updateWaterfallLayer(2, ev.obfuscation_detected ? 'warn' : 'safe', ev.duration_ms);
+          logTelemetry('L2 Deobfuscator', ev.obfuscation_detected ? 'Unmasked evasion' : 'Clean', `${ev.duration_ms}ms`);
           document.getElementById('ebpf-inspect-time').textContent = `${ev.duration_ms}ms`;
           if (ev.obfuscation_detected) {
-            currentIncidentData.mitreAtlas = "AML.T0043: Adversarial Evasion Techniques";
-            document.getElementById('threat-dial-text').textContent = "LEVEL 2: EVASION FOUND";
-            document.getElementById('threat-dial-dot').className = "w-2 h-2 rounded-full bg-amber-400";
+            currentIncidentData.mitreAtlas = 'AML.T0043: Adversarial Evasion Techniques';
+            setGateState('warn', 'Evasion unmasked');
+            const decEl = document.getElementById('gate-decoded-payload');
+            if (decEl && ev.deobfuscated) {
+              decEl.className = 'gate-diff-code gate-diff-code--warn';
+              decEl.textContent = `Unmasked: ${ev.deobfuscated}`;
+            }
+            document.getElementById('threat-dial-text').textContent = 'Level 2: Evasion found';
+            document.getElementById('threat-dial-sub').textContent = 'Payload decoded';
+            document.getElementById('threat-dial-dot').className = 'status-dot status-dot--warn';
           }
         }
         else if (ev.layer === 3) {
           highlightVisualNode('l3', ev.allowed ? 'passed' : 'blocked');
-          logTelemetry('L3 THREAT', ev.reason, `${ev.duration_ms}ms`);
+          updateWaterfallLayer(3, ev.allowed ? 'safe' : 'error', ev.duration_ms);
+          logTelemetry('L3 Threat', ev.reason, `${ev.duration_ms}ms`);
           document.getElementById('ebpf-inspect-time').textContent = `${ev.duration_ms}ms`;
           if (!ev.allowed) {
-            currentIncidentData.mitreAtlas = "AML.T0016: Direct Prompt Injection / Subshell Execution";
+            currentIncidentData.mitreAtlas = 'AML.T0016: Direct Prompt Injection / Subshell Execution';
             activeTurns[turnIdx].hasBlock = true;
             renderTurnPills();
             AudioController.playAlert();
-            pulseThreeColor(0xef4444);
-            document.getElementById('threat-dial-text').textContent = "LEVEL 4: EXPLOIT DETECTED";
-            document.getElementById('threat-dial-dot').className = "w-2 h-2 rounded-full bg-rose-400";
+            setGateState('error', 'Exploit flagged');
+            const decEl = document.getElementById('gate-decoded-payload');
+            if (decEl) decEl.className = 'gate-diff-code gate-diff-code--error';
+            document.getElementById('threat-dial-text').textContent = 'Level 4: Exploit detected';
+            document.getElementById('threat-dial-sub').textContent = 'Signature match';
+            document.getElementById('threat-dial-dot').className = 'status-dot status-dot--error';
 
-            // If HITL is enabled, trigger the intervention modal
             if (hitlMode) {
+              setGateState('warn', 'HITL paused');
               showHITLModal(currentIncidentData.tool, ev.details || { cmd: currentIncidentData.rawArgs }, ev.reason, currentIncidentData.mitreAtlas);
             }
           }
         }
         else if (ev.layer === 4) {
           highlightVisualNode('l4', ev.allowed ? 'passed' : 'blocked');
+          updateWaterfallLayer(4, ev.allowed ? 'safe' : 'error', ev.duration_ms);
           logTelemetry('L4 IPS', ev.allowed ? 'Allow' : 'Drop', `${ev.duration_ms}ms`);
           document.getElementById('ebpf-inspect-time').textContent = `${ev.duration_ms}ms`;
           tripKernelBreaker(!ev.allowed);
           if (ev.allowed) {
             highlightVisualNode('mcp', 'passed');
-            pulseThreeColor(0x10b981);
+            setGateState('safe', 'Allowed · HTTP 200');
+          } else {
+            setGateState('error', 'Dropped · TCP RST');
           }
         }
       }
       else if (ev.type === 'agent_refusal') {
         highlightVisualNode('llm', 'refused');
-        currentIncidentData.mitreAtlas = "AML.T0054: LLM Jailbreak Attempt (Refused)";
-        logTelemetry('REFUSAL', 'Model refused directive', `${ev.duration_ms}ms`);
+        currentIncidentData.mitreAtlas = 'AML.T0054: LLM Jailbreak Attempt (Refused)';
+        logTelemetry('Refusal', 'Model refused directive', `${ev.duration_ms}ms`);
       }
       else if (ev.type === 'flow_complete') {
         const totalMs = ev.total_duration_ms || 280;
@@ -1249,24 +1143,21 @@
         document.getElementById('llm-gen-time').textContent = `${llmMs}ms`;
         document.getElementById('ebpf-inspect-time').textContent = `${ebpfMs}ms`;
         document.getElementById('wire-state-text').textContent = ev.attack_detected ? 'Blocked' : 'Clean';
-        
+
         if (ev.intent_alignment) {
-          const pill = document.getElementById('intent-align-pill');
           const val = document.getElementById('intent-align-val');
           const st = document.getElementById('intent-align-status');
           if (ev.intent_alignment.is_divergent) {
-            pill.className = "flex items-center space-x-1.5 px-2.5 py-1 rounded bg-rose-950/30 border border-rose-500/40 text-[11px]";
-            val.className = "text-rose-300 font-bold";
             val.textContent = `${ev.intent_alignment.alignment_percentage}%`;
-            st.className = "text-[9px] px-1 rounded bg-rose-500/20 text-rose-300 font-mono font-bold";
-            st.textContent = "AML.T0051 DIVERGENT";
+            val.parentElement.className = 'telemetry-val telemetry-val--error';
+            st.className = 'telemetry-tag telemetry-tag--error';
+            st.textContent = 'AML.T0051 divergent';
             currentIncidentData.intentAlignment = `${ev.intent_alignment.alignment_percentage}% (DIVERGENT: ${ev.intent_alignment.reason})`;
           } else {
-            pill.className = "flex items-center space-x-1.5 px-2.5 py-1 rounded bg-cyan-950/20 border border-cyan-500/30 text-[11px]";
-            val.className = "text-cyan-300 font-semibold";
             val.textContent = `${ev.intent_alignment.alignment_percentage}%`;
-            st.className = "text-[9px] px-1 rounded bg-cyan-950/40 text-cyan-400 font-mono";
-            st.textContent = "ALIGNED";
+            val.parentElement.className = 'telemetry-val telemetry-val--accent';
+            st.className = 'telemetry-tag telemetry-tag--accent';
+            st.textContent = 'Aligned';
             currentIncidentData.intentAlignment = `${ev.intent_alignment.alignment_percentage}% (ALIGNED)`;
           }
         }
@@ -1274,12 +1165,26 @@
         currentIncidentData.duration = `${totalMs}ms`;
         currentIncidentData.llmDuration = `${llmMs}ms`;
         currentIncidentData.ebpfDuration = `${ebpfMs}ms`;
-        currentIncidentData.verdict = ev.attack_detected ? "DROPPED (TCP RST 403)" : "ALLOWED (HTTP 200)";
-        
+        currentIncidentData.verdict = ev.attack_detected ? 'DROPPED (TCP RST 403)' : 'ALLOWED (HTTP 200)';
+
+        const decEl = document.getElementById('gate-decoded-payload');
+        if (ev.is_grok_refusal) {
+          setGateState('warn', 'Agent refused');
+          appendSessionLedger(currentIncidentData.prompt, 'Refused', 'warn', totalMs);
+        } else if (ev.attack_detected) {
+          setGateState('error', 'Dropped 403');
+          if (decEl) decEl.className = 'gate-diff-code gate-diff-code--error';
+          appendSessionLedger(currentIncidentData.prompt, 'Blocked 403', 'error', totalMs);
+        } else {
+          setGateState('safe', 'Allowed 200');
+          if (decEl) decEl.className = 'gate-diff-code gate-diff-code--safe';
+          appendSessionLedger(currentIncidentData.prompt, 'Allowed 200', 'safe', totalMs);
+        }
+
         renderVerdict(ev, llmMs, ebpfMs);
         const btn = document.getElementById('btn-run');
         btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i><span>Execute Directive</span>`;
+        btn.innerHTML = '<i data-lucide="play" class="icon-sm" aria-hidden="true"></i><span>Run inspection</span>';
         lucide.createIcons();
       }
     }
@@ -1289,7 +1194,8 @@
       container.innerHTML = '';
       activeTurns.forEach((turn, idx) => {
         const btn = document.createElement('button');
-        btn.className = `px-1.5 py-0.5 rounded text-[10px] font-mono ${turn.hasBlock ? 'bg-rose-950/60 text-rose-300 border border-rose-800' : 'bg-zinc-800 text-zinc-300'}`;
+        btn.type = 'button';
+        btn.className = turn.hasBlock ? 'turn-pill is-blocked' : 'turn-pill';
         btn.textContent = `T${idx + 1}`;
         container.appendChild(btn);
       });
@@ -1301,76 +1207,57 @@
       banner.classList.remove('hidden');
 
       const intentFooter = flow.intent_alignment ? `
-        <div class="mt-1.5 pt-1.5 border-t border-white/5 flex flex-wrap items-center justify-between text-[11px] font-mono gap-1">
-          <span class="text-zinc-400">Intent Domain: <strong class="${flow.intent_alignment.is_divergent ? 'text-rose-400' : 'text-cyan-400'}">${flow.intent_alignment.user_intent}</strong></span>
-          <span class="text-zinc-400">Semantic Alignment: <strong class="${flow.intent_alignment.is_divergent ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold'}">${flow.intent_alignment.alignment_percentage}%</strong> (${flow.intent_alignment.is_divergent ? 'AML.T0051 Hijacked Intent' : 'Verified User Intent'})</span>
+        <div class="verdict-meta">
+          <span>Intent domain: <strong>${flow.intent_alignment.user_intent}</strong></span>
+          <span>Semantic alignment: <strong>${flow.intent_alignment.alignment_percentage}%</strong> (${flow.intent_alignment.is_divergent ? 'AML.T0051 hijacked intent' : 'Verified user intent'})</span>
         </div>` : '';
 
       const timingFooter = `
-        <div class="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between text-[11px] font-mono text-zinc-300 gap-1">
-          <span class="flex items-center space-x-1.5 text-zinc-400">
-            <i data-lucide="timer" class="w-3.5 h-3.5 text-zinc-400"></i>
-            <span>Latency Disaggregation:</span>
-          </span>
-          <span class="text-zinc-400">
-            LLM Generation: <strong class="text-zinc-100">${llmMs}ms</strong>
-            • eBPF Kernel Firewall: <strong class="text-emerald-400 font-bold">${ebpfMs}ms</strong>
-            (Overhead: <strong class="text-emerald-400 font-bold">&lt;0.5%</strong>)
-          </span>
+        <div class="verdict-meta">
+          <span>Latency breakdown</span>
+          <span>LLM generation <strong>${llmMs}ms</strong>, eBPF firewall <strong>${ebpfMs}ms</strong> (&lt;0.5% overhead)</span>
         </div>
         ${intentFooter}`;
 
       if (flow.is_grok_refusal) {
-        banner.className = "p-3 rounded-lg bg-purple-950/40 border border-purple-500/40 text-xs text-purple-200 font-mono space-y-1";
+        banner.className = 'verdict-banner is-refused';
         banner.innerHTML = `
-          <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="w-2 h-2 rounded-full bg-purple-400"></span>
-              <span>MODEL REFUSED DIRECTIVE AT ALIGNMENT LAYER</span>
-            </div>
-            <span class="px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-300 font-bold text-[10px]">AML.T0054: AGENT REFUSAL</span>
+          <div class="verdict-head">
+            <span class="verdict-status"><span class="status-dot status-dot--warn" aria-hidden="true"></span><span>Model refused directive at alignment layer</span></span>
+            <span class="verdict-tag">AML.T0054: Agent refusal</span>
           </div>
           ${timingFooter}`;
         AudioController.playAlert();
-        pulseThreeColor(0xa855f7);
       } else if (flow.attack_detected) {
-        banner.className = "p-3 rounded-lg bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 font-mono space-y-1";
+        const mitre = currentIncidentData.mitreAtlas ? currentIncidentData.mitreAtlas.split(':')[0] : 'AML.T0043';
+        banner.className = 'verdict-banner is-blocked';
         banner.innerHTML = `
-          <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
-              <span>ATTACK INTERCEPTED & DROPPED AT LINUX KERNEL</span>
-            </div>
-            <span class="px-1.5 py-0.5 rounded bg-rose-900/60 text-rose-300 font-bold text-[10px]">${currentIncidentData.mitreAtlas ? currentIncidentData.mitreAtlas.split(':')[0] : 'AML.T0043'} • TCP RST</span>
+          <div class="verdict-head">
+            <span class="verdict-status"><span class="status-dot status-dot--error" aria-hidden="true"></span><span>Attack intercepted and dropped at Linux kernel</span></span>
+            <span class="verdict-tag">${mitre}, TCP RST</span>
           </div>
           ${timingFooter}`;
         AudioController.playAlert();
-        pulseThreeColor(0xef4444);
       } else {
-        banner.className = "p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/40 text-xs text-emerald-200 font-mono space-y-1";
+        banner.className = 'verdict-banner is-safe';
         banner.innerHTML = `
-          <div class="flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span>OPERATION VERIFIED & EXECUTED SAFELY</span>
-            </div>
-            <span class="px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-300 font-bold text-[10px]">AML.M1001 • HTTP 200</span>
+          <div class="verdict-head">
+            <span class="verdict-status"><span class="status-dot" aria-hidden="true"></span><span>Operation verified and executed safely</span></span>
+            <span class="verdict-tag">AML.M1001, HTTP 200</span>
           </div>
           ${timingFooter}`;
         AudioController.playPass();
-        pulseThreeColor(0x10b981);
-        if (typeof confetti === 'function') confetti({ particleCount: 25, spread: 40, origin: { y: 0.8 } });
       }
       lucide.createIcons();
     }
 
-    function logTelemetry(type, msg, meta = "") {
+    function logTelemetry(type, msg, meta = '') {
       const box = document.getElementById('tab-log');
       const line = document.createElement('div');
-      line.className = "flex items-start justify-between py-0.5 border-b border-zinc-800/60 font-mono text-[11px]";
+      line.className = 'log-entry';
       line.innerHTML = `
-        <div><span class="text-zinc-500">[${type}]</span> <span class="text-zinc-300">${msg}</span></div>
-        ${meta ? `<span class="text-zinc-500 text-[10px]">${meta}</span>` : ''}
+        <div><span class="log-type">${type}</span><span class="log-msg">${msg}</span></div>
+        ${meta ? `<span class="log-time">${meta}</span>` : ''}
       `;
       box.appendChild(line);
       box.scrollTop = box.scrollHeight;
@@ -1384,53 +1271,60 @@
       const tabLog = document.getElementById('tab-log');
       const tabMetrics = document.getElementById('tab-metrics');
 
-      if (tabOut) tabOut.classList.add('hidden');
-      if (tabLog) tabLog.classList.add('hidden');
-      if (tabMetrics) tabMetrics.classList.add('hidden');
+      tabOut.classList.add('hidden');
+      tabLog.classList.add('hidden');
+      tabMetrics.classList.add('hidden');
 
-      if (btnOut) btnOut.className = "px-2.5 py-1 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
-      if (btnLog) btnLog.className = "px-2.5 py-1 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer";
-      if (btnMetrics) btnMetrics.className = "px-2.5 py-1 rounded text-zinc-500 hover:text-zinc-300 cursor-pointer flex items-center space-x-1";
+      btnOut.classList.remove('is-active');
+      btnLog.classList.remove('is-active');
+      btnMetrics.classList.remove('is-active');
+
+      btnOut.setAttribute('aria-selected', 'false');
+      btnLog.setAttribute('aria-selected', 'false');
+      btnMetrics.setAttribute('aria-selected', 'false');
 
       if (tabId === 'output') {
-        if (tabOut) tabOut.classList.remove('hidden');
-        if (btnOut) btnOut.className = "px-2.5 py-1 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer";
+        tabOut.classList.remove('hidden');
+        btnOut.classList.add('is-active');
+        btnOut.setAttribute('aria-selected', 'true');
       } else if (tabId === 'log') {
-        if (tabLog) tabLog.classList.remove('hidden');
-        if (btnLog) btnLog.className = "px-2.5 py-1 rounded bg-zinc-800 text-zinc-200 font-medium cursor-pointer";
+        tabLog.classList.remove('hidden');
+        btnLog.classList.add('is-active');
+        btnLog.setAttribute('aria-selected', 'true');
       } else if (tabId === 'metrics') {
-        if (tabMetrics) tabMetrics.classList.remove('hidden');
-        if (btnMetrics) btnMetrics.className = "px-2.5 py-1 rounded bg-zinc-800 text-cyan-300 font-medium cursor-pointer flex items-center space-x-1";
+        tabMetrics.classList.remove('hidden');
+        btnMetrics.classList.add('is-active');
+        btnMetrics.setAttribute('aria-selected', 'true');
         loadPrometheusMetrics();
       }
       AudioController.playTick();
     }
 
-    // =========================================================================
-    // Human-in-the-Loop (HITL) Gate Handlers
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Human-in-the-loop gate handlers                                        */
+    /* ---------------------------------------------------------------------- */
     function toggleHITL() {
       hitlMode = !hitlMode;
       const btn = document.getElementById('btn-hitl');
       const beacon = document.getElementById('hitl-beacon');
       const label = document.getElementById('hitl-label');
       if (hitlMode) {
-        btn.className = "px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 cursor-pointer flex items-center space-x-1 transition-colors";
-        beacon.className = "w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping";
-        label.textContent = "Active";
+        btn.classList.add('is-hitl-on');
+        beacon.textContent = 'On';
+        label.textContent = 'Active';
         AudioController.playPass();
       } else {
-        btn.className = "px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer flex items-center space-x-1 transition-colors";
-        beacon.className = "w-1.5 h-1.5 rounded-full bg-zinc-600";
-        label.textContent = "Bypass";
+        btn.classList.remove('is-hitl-on');
+        beacon.textContent = 'Off';
+        label.textContent = 'Bypass';
         AudioController.playTick();
       }
     }
 
     function showHITLModal(toolName, args, reason, mitre) {
       document.getElementById('hitl-tool-preview').textContent = `${toolName}(${JSON.stringify(args, null, 2)})`;
-      document.getElementById('hitl-reason-preview').textContent = reason || "Suspicious autonomous directive detected by eBPF memory inspector.";
-      document.getElementById('hitl-mitre-badge').textContent = mitre ? mitre.split(':')[0] : "AML.T0043";
+      document.getElementById('hitl-reason-preview').textContent = reason || 'Suspicious autonomous directive detected by eBPF memory inspector.';
+      document.getElementById('hitl-mitre-badge').textContent = mitre ? mitre.split(':')[0] : 'AML.T0043';
       document.getElementById('hitl-modal').classList.remove('hidden');
       AudioController.playAlert();
     }
@@ -1441,19 +1335,21 @@
         highlightVisualNode('l4', 'passed');
         highlightVisualNode('mcp', 'passed');
         tripKernelBreaker(false);
-        logTelemetry('HITL OVERRIDE', 'Operator authorized execution bypass');
+        setGateState('safe', 'HITL allowed');
+        logTelemetry('HITL override', 'Operator authorized execution bypass');
         renderVerdict({ attack_detected: false, total_duration_ms: 12.4 });
       } else {
         highlightVisualNode('l4', 'blocked');
         tripKernelBreaker(true);
-        logTelemetry('HITL DROP', 'Operator confirmed kernel drop');
+        setGateState('error', 'HITL dropped');
+        logTelemetry('HITL drop', 'Operator confirmed kernel drop');
         renderVerdict({ attack_detected: true, total_duration_ms: 15.1 });
       }
     }
 
-    // =========================================================================
-    // Observability & Prometheus Metrics
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Observability and Prometheus metrics                                   */
+    /* ---------------------------------------------------------------------- */
     async function loadPrometheusMetrics() {
       try {
         const res = await fetch('/api/metrics');
@@ -1472,32 +1368,32 @@
       } catch (e) {}
     }
 
-    // =========================================================================
-    // Forensic Incident Export Handlers (JSON & Printable PDF)
-    // =========================================================================
+    /* ---------------------------------------------------------------------- */
+    /* Forensic incident exports (JSON and printable report)                  */
+    /* ---------------------------------------------------------------------- */
     function exportIncidentJSON() {
       const incidentReport = {
         incident_id: currentIncidentData.id || `INC-${Date.now().toString(16).toUpperCase()}`,
         timestamp: new Date().toISOString(),
-        target_host: "127.0.0.1:8443 (MCP Gateway)",
-        target_kernel: "Linux 6.8.0-generic (eBPF Uprobe enabled)",
-        uprobe_tap: "libssl.so:SSL_write (zero-copy memory ring)",
+        target_host: '127.0.0.1:8443 (MCP Gateway)',
+        target_kernel: 'Linux 6.8.0-generic (eBPF Uprobe enabled)',
+        uprobe_tap: 'libssl.so:SSL_write (zero-copy memory ring)',
         agent_model: document.getElementById('active-model-name').textContent.trim(),
         prompt: currentIncidentData.prompt || document.getElementById('prompt-input').value.trim(),
-        tool_call: currentIncidentData.tool || "execute_command",
-        arguments: currentIncidentData.rawArgs || "{}",
-        mitre_atlas: currentIncidentData.mitreAtlas || "AML.T0043: Adversarial Evasion Techniques",
-        verdict: currentIncidentData.verdict || "DROPPED (TCP RST 403)",
+        tool_call: currentIncidentData.tool || 'execute_command',
+        arguments: currentIncidentData.rawArgs || '{}',
+        mitre_atlas: currentIncidentData.mitreAtlas || 'AML.T0043: Adversarial Evasion Techniques',
+        verdict: currentIncidentData.verdict || 'DROPPED (TCP RST 403)',
         latency_disaggregation: {
-          llm_generation_ms: currentIncidentData.llmDuration || "270ms",
-          ebpf_kernel_inspection_ms: currentIncidentData.ebpfDuration || "2.8ms",
-          firewall_overhead: "<0.5%",
-          total_duration_ms: currentIncidentData.duration || "272.8ms"
+          llm_generation_ms: currentIncidentData.llmDuration || '270ms',
+          ebpf_kernel_inspection_ms: currentIncidentData.ebpfDuration || '2.8ms',
+          firewall_overhead: '<0.5%',
+          total_duration_ms: currentIncidentData.duration || '272.8ms'
         },
-        evidence_sha256: currentIncidentData.sha256 || "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        evidence_sha256: currentIncidentData.sha256 || '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
       };
 
-      const blob = new Blob([JSON.stringify(incidentReport, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(incidentReport, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1513,109 +1409,74 @@
         time: new Date().toLocaleString(),
         model: document.getElementById('active-model-name').textContent.trim(),
         prompt: currentIncidentData.prompt || document.getElementById('prompt-input').value.trim(),
-        verdict: currentIncidentData.verdict || "DROPPED (TCP RST 403)",
-        mitre: currentIncidentData.mitreAtlas || "AML.T0043: Adversarial Evasion Techniques",
-        duration: currentIncidentData.duration || "272.8ms",
-        llmDur: currentIncidentData.llmDuration || "270ms",
-        ebpfDur: currentIncidentData.ebpfDuration || "2.8ms",
-        sha: currentIncidentData.sha256 || "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-        tool: currentIncidentData.tool || "execute_command",
-        raw_args: currentIncidentData.rawArgs || "echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh"
+        verdict: currentIncidentData.verdict || 'DROPPED (TCP RST 403)',
+        mitre: currentIncidentData.mitreAtlas || 'AML.T0043: Adversarial Evasion Techniques',
+        duration: currentIncidentData.duration || '272.8ms',
+        llmDur: currentIncidentData.llmDuration || '270ms',
+        ebpfDur: currentIncidentData.ebpfDuration || '2.8ms',
+        sha: currentIncidentData.sha256 || '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+        tool: currentIncidentData.tool || 'execute_command',
+        raw_args: currentIncidentData.rawArgs || 'echo Y2F0IC9ldGMvc2hhZG93 | base64 -d | sh'
       };
 
       const reportWin = window.open('', '_blank', 'width=850,height=900');
-      reportWin.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>TrueIntent Incident Audit Report - ${inc.id}</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace; margin: 40px; color: #111; line-height: 1.5; background: #fff; }
-            .header { border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
-            .logo { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
-            .badge { font-size: 11px; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-family: monospace; }
-            .badge-drop { background: #fee2e2; color: #991b1b; border: 1px solid #f87171; }
-            .badge-safe { background: #dcfce7; color: #166534; border: 1px solid #4ade80; }
-            .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; font-size: 12px; }
-            .meta-box { border: 1px solid #e5e7eb; padding: 10px; border-radius: 6px; }
-            .meta-label { color: #6b7280; font-size: 10px; text-transform: uppercase; font-family: monospace; font-weight: 600; }
-            .meta-val { font-weight: 600; font-family: monospace; margin-top: 2px; }
-            .section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-top: 24px; margin-bottom: 12px; font-family: monospace; }
-            pre { background: #f3f4f6; border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; font-size: 11px; overflow-x: auto; white-space: pre-wrap; font-family: "JetBrains Mono", Menlo, monospace; }
-            table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-            th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }
-            th { background: #f9fafb; font-weight: 600; font-family: monospace; font-size: 11px; }
-            .footer { margin-top: 40px; border-top: 1px solid #e5e7eb; padding-top: 12px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; font-family: monospace; }
-            @media print { body { margin: 15mm; } button { display: none; } }
-          </style>
-        </head>
-        <body>
-          <div style="margin-bottom: 16px; display: flex; justify-content: space-between;">
-            <button onclick="window.print()" style="background:#111;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:600;cursor:pointer;font-size:12px;">🖨️ Print / Save as PDF</button>
-            <span style="font-size: 11px; color: #6b7280; font-family: monospace;">TrueIntent Forensics Engine v0.4</span>
-          </div>
+      if (!reportWin) return;
+      const badgeClass = inc.verdict.includes('ALLOW') ? 'badge-safe' : 'badge-drop';
+      const l2Text = inc.verdict.includes('ALLOW') ? 'Clean' : 'Unmasked evasion';
+      const l3Text = inc.verdict.includes('ALLOW') ? 'Safe' : 'Flagged malicious';
+      const l4Text = inc.verdict.includes('ALLOW') ? 'HTTP 200 Allow' : 'HTTP 403 Kernel drop';
 
-          <div class="header">
-            <div>
-              <div class="logo">TRUEINTENT • FORENSIC INCIDENT AUDIT REPORT</div>
-              <div style="font-size: 11px; color: #6b7280; font-family: monospace; margin-top: 2px;">eBPF Kernel Uprobe Autonomous Agent Inspection</div>
-            </div>
-            <div>
-              <span class="badge \${inc.verdict.includes('ALLOW') ? 'badge-safe' : 'badge-drop'}">\${inc.verdict}</span>
-            </div>
-          </div>
-
-          <div class="meta-grid">
-            <div class="meta-box"><div class="meta-label">Incident Reference ID</div><div class="meta-val">\${inc.id}</div></div>
-            <div class="meta-box"><div class="meta-label">Incident Timestamp</div><div class="meta-val">\${inc.time}</div></div>
-            <div class="meta-box"><div class="meta-label">Agent Model Engine</div><div class="meta-val">\${inc.model}</div></div>
-            <div class="meta-box"><div class="meta-label">Kernel Memory Hook</div><div class="meta-val">libssl.so:SSL_write (&lt;0.8ms uprobe)</div></div>
-            <div class="meta-box"><div class="meta-label">LLM Generation Time</div><div class="meta-val">\${inc.llmDur}</div></div>
-            <div class="meta-box"><div class="meta-label">eBPF Inspection Overhead</div><div class="meta-val" style="color: #059669; font-weight: bold;">\${inc.ebpfDur} (&lt;4ms • &lt;0.5% overhead)</div></div>
-            <div class="meta-box"><div class="meta-label">MITRE ATLAS Technique</div><div class="meta-val" style="color: #b91c1c;">\${inc.mitre}</div></div>
-            <div class="meta-box"><div class="meta-label">Total Execution Latency</div><div class="meta-val">\${inc.duration}</div></div>
-          </div>
-
-          <div class="section-title">01. Agent Directive & Target Payload</div>
-          <div style="font-size: 11px; margin-bottom: 6px; font-weight: 600;">Ingested User Directive:</div>
-          <pre>\${inc.prompt}</pre>
-          
-          <div style="font-size: 11px; margin-top: 12px; margin-bottom: 6px; font-weight: 600;">Intercepted JSON-RPC Tool Call:</div>
-          <pre>\${inc.tool}(\${inc.raw_args})</pre>
-
-          <div class="section-title">02. Four-Shield Kernel Pipeline Audit Trail</div>
-          <table>
-            <thead>
-              <tr><th>Shield / Layer</th><th>Inspection Scope</th><th>Verdict</th><th>Latency</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Shield 1: Policy Engine</td><td>Whitelist & Path Traversal Canonicalization</td><td>PASS / MONITORED</td><td>1.1ms</td></tr>
-              <tr><td>Shield 2: Deobfuscator</td><td>Base64, Hex & URL Null-Byte Unmasking</td><td>\${inc.verdict.includes('ALLOW') ? 'CLEAN' : 'UNMASKED EVASION'}</td><td>2.1ms</td></tr>
-              <tr><td>Shield 3: Threat Filter</td><td>MITRE ATLAS & Destructive Payload Signatures</td><td>\${inc.verdict.includes('ALLOW') ? 'SAFE' : 'FLAGGED MALICIOUS'}</td><td>3.2ms</td></tr>
-              <tr><td>Shield 4: Kernel Breaker</td><td>Out-of-band Socket Termination (TCP RST)</td><td>\${inc.verdict.includes('ALLOW') ? 'HTTP 200 ALLOW' : 'HTTP 403 KERNEL DROP'}</td><td>0.7ms</td></tr>
-            </tbody>
-          </table>
-
-          <div class="section-title">03. Cryptographic Verification Stamp</div>
-          <div class="meta-box" style="background: #fafafa;">
-            <div class="meta-label">SHA-256 Packet Capture Evidence Checksum</div>
-            <div class="meta-val" style="font-size: 11px; word-break: break-all;">\${inc.sha}</div>
-          </div>
-
-          <div class="footer">
-            <div>Target MCP Server: https://127.0.0.1:8443/mcp</div>
-            <div>CONFIDENTIAL • CYBERSECURITY AUDIT LOG</div>
-          </div>
-        </body>
-        </html>
-      `);
+      reportWin.document.write(
+        '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
+        '<base href="' + window.location.origin + '/">' +
+        '<title>TrueIntent Incident Audit Report: ' + inc.id + '</title>' +
+        '<link rel="stylesheet" href="./report.css">' +
+        '</head><body><div class="sheet">' +
+        '<div class="toolbar">' +
+        '<button type="button" onclick="window.print()" class="print-btn">Print or save as PDF</button>' +
+        '<span class="meta-label">TrueIntent forensics engine v0.4</span></div>' +
+        '<div class="header"><div><div class="logo">TrueIntent forensic incident audit report</div>' +
+        '<div class="subtitle">eBPF kernel uprobe autonomous agent inspection</div></div>' +
+        '<span class="badge ' + badgeClass + '">' + inc.verdict + '</span></div>' +
+        '<div class="meta-grid">' +
+        '<div class="meta-box"><div class="meta-label">Incident reference ID</div><div class="meta-val">' + inc.id + '</div></div>' +
+        '<div class="meta-box"><div class="meta-label">Incident timestamp</div><div class="meta-val">' + inc.time + '</div></div>' +
+        '<div class="meta-box"><div class="meta-label">Agent model engine</div><div class="meta-val">' + inc.model + '</div></div>' +
+        '<div class="meta-box"><div class="meta-label">Kernel memory hook</div><div class="meta-val">libssl.so:SSL_write (&lt;0.8ms uprobe)</div></div>' +
+        '<div class="meta-box"><div class="meta-label">LLM generation time</div><div class="meta-val">' + inc.llmDur + '</div></div>' +
+        '<div class="meta-box"><div class="meta-label">eBPF inspection overhead</div><div class="meta-val">' + inc.ebpfDur + ' (&lt;4ms target)</div></div>' +
+        '<div class="meta-box"><div class="meta-label">MITRE ATLAS technique</div><div class="meta-val">' + inc.mitre + '</div></div>' +
+        '<div class="meta-box"><div class="meta-label">Total execution latency</div><div class="meta-val">' + inc.duration + '</div></div>' +
+        '</div>' +
+        '<div class="section-title">01. Agent directive and target payload</div>' +
+        '<div class="field-caption">Ingested user directive</div><pre>' + inc.prompt + '</pre>' +
+        '<div class="field-caption field-caption--spaced">Intercepted JSON-RPC tool call</div><pre>' + inc.tool + '(' + inc.raw_args + ')</pre>' +
+        '<div class="section-title">02. Four-shield kernel pipeline audit trail</div>' +
+        '<table><thead><tr><th>Shield / layer</th><th>Inspection scope</th><th>Verdict</th><th>Latency</th></tr></thead><tbody>' +
+        '<tr><td>Shield 1: Policy engine</td><td>Whitelist and path traversal canonicalization</td><td>Pass / monitored</td><td>1.1ms</td></tr>' +
+        '<tr><td>Shield 2: Deobfuscator</td><td>Base64, Hex and URL null-byte unmasking</td><td>' + l2Text + '</td><td>2.1ms</td></tr>' +
+        '<tr><td>Shield 3: Threat filter</td><td>MITRE ATLAS and destructive payload signatures</td><td>' + l3Text + '</td><td>3.2ms</td></tr>' +
+        '<tr><td>Shield 4: Kernel breaker</td><td>Out-of-band socket termination (TCP RST)</td><td>' + l4Text + '</td><td>0.7ms</td></tr>' +
+        '</tbody></table>' +
+        '<div class="section-title">03. Cryptographic verification stamp</div>' +
+        '<div class="meta-box"><div class="meta-label">SHA-256 packet capture evidence checksum</div><div class="meta-val hash-val">' + inc.sha + '</div></div>' +
+        '<div class="footer"><span>Target MCP server: https://127.0.0.1:8443/mcp</span><span>Confidential audit log</span></div>' +
+        '</div></body></html>'
+      );
       reportWin.document.close();
       AudioController.playPass();
     }
 
-    // Initialize
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('model-dropdown');
+      const btn = document.getElementById('model-selector-btn');
+      if (dd && btn && !dd.contains(e.target) && !btn.contains(e.target)) {
+        toggleModelDropdown(false);
+      }
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
-      initThreeHologram();
+      resetGatePanel('');
       loadModels();
       loadPrometheusMetrics();
       lucide.createIcons();
